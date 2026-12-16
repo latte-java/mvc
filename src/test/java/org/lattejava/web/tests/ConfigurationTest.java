@@ -133,6 +133,35 @@ public class ConfigurationTest {
   }
 
   @Test
+  public void getBooleanInvalidValueParsesAsFalse() {
+    // Use case: A value that isn't a case-insensitive match for true parses as false from both overloads, and the
+    // default is not used because the setting is defined.
+    String key = "config-test.bool-invalid";
+    System.setProperty(key, "yes");
+    try {
+      var config = new Configuration();
+      assertEquals(config.getBoolean(key), Boolean.FALSE);
+      assertFalse(config.getBoolean(key, true));
+    } finally {
+      System.clearProperty(key);
+    }
+  }
+
+  @Test
+  public void getBooleanParsesFalse() {
+    // Use case: A false value parses as false from both overloads, and the default is not used.
+    String key = "config-test.bool-false";
+    System.setProperty(key, "false");
+    try {
+      var config = new Configuration();
+      assertEquals(config.getBoolean(key), Boolean.FALSE);
+      assertFalse(config.getBoolean(key, true));
+    } finally {
+      System.clearProperty(key);
+    }
+  }
+
+  @Test
   public void getBooleanParsesTrue() {
     // Use case: getBoolean() parses a true value into Boolean.TRUE.
     String key = "config-test.bool-true";

@@ -356,11 +356,16 @@ public class FlashMessagesTest extends BaseWebTest {
 
   @Test
   public void cookie_handCrafted_nullsDropped() {
-    // Use case: Null entries, and types left with no messages, are dropped when a hand-built cookie is read.
+    // Use case: Null entries, and types left with no messages, are dropped when a hand-built cookie is read, and the
+    // GET clears the cookie.
     try (var _ = flashServer()) {
-      new WebTest(PORT).withCookie("flash", encode("{\"messages\":{\"info\":[null,\"ok\",null],\"error\":null,\"warn\":[null]}}"))
-                       .get("/page")
-                       .assertBodyAs(new StringBodyAsserter(), s -> s.equalTo("info:ok"));
+      var tester = new WebTest(PORT);
+      tester.withCookie("flash", encode("""
+                {"messages": {"info": [null, "ok", null], "error": null, "warn": [null]}}"""))
+            .get("/page")
+            .assertBodyAs(new StringBodyAsserter(), s -> s.equalTo("info:ok"))
+            .assertResponse(FlashMessagesTest::assertClearsCookie);
+      assertNull(tester.cookies.get("flash"));
     }
   }
 

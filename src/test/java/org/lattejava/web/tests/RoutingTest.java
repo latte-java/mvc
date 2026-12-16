@@ -260,6 +260,20 @@ public class RoutingTest extends BaseWebTest {
   }
 
   @Test
+  public void route_encodedRequestPath_notDecodedBeforeMatching() throws Exception {
+    // Use case: Request paths aren't decoded before matching, so a request whose path equals a literal route only after
+    // decoding returns 404.
+    try (var web = new Web()) {
+      web.get("/hello", (_, res) -> res.setStatus(200));
+      web.start(PORT);
+
+      // The last character is percent-encoded, so the path decodes to the route's path.
+      HttpResponse<String> response = send("GET", "/hell%6F");
+      assertEquals(response.statusCode(), 404);
+    }
+  }
+
+  @Test
   public void route_head_explicitRouteWinsOverGet() throws Exception {
     // Use case: A path's own HEAD route serves HEAD requests instead of its GET route, whichever was registered first,
     // and GET requests still reach the GET route.
@@ -354,19 +368,6 @@ public class RoutingTest extends BaseWebTest {
       assertEquals(response.statusCode(), 201);
       assertEquals(response.headers().firstValue("X-Match").orElse(null), "param");
       assertEquals(response.headers().firstValue("X-Id").orElse(null), "new");
-    }
-  }
-
-  @Test
-  public void route_literalSegmentMatchesEncodedRequestPath() throws Exception {
-    // Use case: Request paths aren't decoded before matching, so a percent-encoded character stays in the segment and a
-    // request that would match only after decoding returns 404.
-    try (var web = new Web()) {
-      web.get("/hello", (_, res) -> res.setStatus(200));
-      web.start(PORT);
-
-      HttpResponse<String> response = send("GET", "/hello%20");
-      assertEquals(response.statusCode(), 404);
     }
   }
 

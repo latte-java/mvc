@@ -105,7 +105,7 @@ public class RefreshTest extends BaseOIDCTest {
   @Test
   public void invalidAccessToken_noRefreshTokenCookie_clearsAuthCookies_redirectsToLogin() throws Exception {
     // Use case: An invalid access token with no refresh token on the same-site follow-up redirects to the login page,
-    // saving the return-to URL without the guard parameter.
+    // saving the return-to URL without the guard parameter and clearing the token cookies.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.prefix("/protected", p -> {
@@ -117,6 +117,12 @@ public class RefreshTest extends BaseOIDCTest {
       // The guard param stands in for the same-site follow-up that comes after the cross-site interstitial.
       HttpResponse<String> res = get("/protected/page?csroidcredirect=1", "access_token=tampered");
       assertLoginRedirect(res);
+
+      for (String name : List.of("access_token", "id_token", "refresh_token")) {
+        Cookie c = getCookie(res, name);
+        assertNotNull(c, "Expected cleared [" + name + "] cookie");
+        assertEquals(c.getMaxAge(), Long.valueOf(0L));
+      }
     }
   }
 

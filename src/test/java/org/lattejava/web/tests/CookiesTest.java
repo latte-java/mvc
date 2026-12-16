@@ -576,16 +576,27 @@ public class CookiesTest extends BaseWebTest {
 
   @Test
   public void writePlaintextRoundtrip() throws Exception {
-    // Use case: A plain write sends the given value unencrypted in the Set-Cookie header.
+    // Use case: A plain write sends the value unencrypted in the Set-Cookie header, and a plain read of that cookie
+    // returns the same value.
     Cookies cookies = Cookies.newInstance();
     try (var web = new Web()) {
       web.get("/set", (req, res) -> cookies.write("prefs", "dark").to(req, res));
+      web.get("/echo", (req, res) -> {
+        String v = cookies.read("prefs").from(req);
+        res.setStatus(200);
+        res.getOutputStream().write((v == null ? "<null>" : v).getBytes(StandardCharsets.UTF_8));
+      });
       web.start(PORT);
 
+      // The value on the wire is the plaintext.
       HttpResponse<String> response = send("GET", "/set");
       Cookie cookie = getCookie(response, "prefs");
       assertNotNull(cookie, "Set-Cookie header missing");
       assertEquals(cookie.value, "dark");
+
+      // Sending the cookie back reads the same value.
+      HttpResponse<String> echoResp = get("/echo", "prefs=" + cookie.value);
+      assertEquals(echoResp.body(), "dark");
     }
   }
 }
