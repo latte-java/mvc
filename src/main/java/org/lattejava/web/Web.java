@@ -558,9 +558,13 @@ public class Web implements AutoCloseable, Configurable<Web> {
 
         new MiddlewareChainImpl(chainMiddlewares, handler).next(request, response);
       }
-      case RouteTrie.Outcome.MethodNotAllowed(var allowedMethods, var _) -> {
-        response.setStatus(405);
-        response.setHeader("Allow", String.join(", ", allowedMethods));
+      case RouteTrie.Outcome.MethodNotAllowed(var allowedMethods, var segments) -> {
+        // The prefix middleware runs first, so authentication, CORS and security headers apply to a 405 too.
+        Handler methodNotAllowed = (_, res) -> {
+          res.setStatus(405);
+          res.setHeader("Allow", String.join(", ", allowedMethods));
+        };
+        new MiddlewareChainImpl(middlewareTrie.collect(segments), methodNotAllowed).next(request, response);
       }
       case RouteTrie.Outcome.NotFound(var segments) -> {
         Handler notFound = missingHandler != null ? missingHandler : (_, res) -> res.setStatus(404);

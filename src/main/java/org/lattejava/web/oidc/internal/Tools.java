@@ -192,15 +192,20 @@ public class Tools {
    *
    * @param config       The OIDC configuration.
    * @param refreshToken The refresh token to exchange.
-   * @return The parsed {@link Tokens} on success, or {@code null} on any thrown exception, non-2xx response,
-   *     unparseable body, or a response missing {@code access_token}.
+   * @return The parsed {@link Tokens} on success, or {@code null} when the token endpoint rejects the refresh token: a
+   *     non-2xx response other than 5xx, an unparseable body, or a response missing {@code access_token}.
+   * @throws IOException if the token endpoint is unreachable: the request fails or the response is a 5xx.
    */
-  public static Tokens refresh(OIDCConfig config, String refreshToken) {
+  public static Tokens refresh(OIDCConfig config, String refreshToken) throws IOException {
     TokenEndpointResponse tokenResponse;
     try {
       tokenResponse = postToken(config, Map.of("grant_type", "refresh_token", "refresh_token", refreshToken));
     } catch (Exception e) {
-      return null;
+      throw new IOException("The token endpoint is unreachable", e);
+    }
+
+    if (tokenResponse.statusCode() >= 500) {
+      throw new IOException("The token endpoint returned [" + tokenResponse.statusCode() + "]");
     }
 
     if (tokenResponse.failed()) {

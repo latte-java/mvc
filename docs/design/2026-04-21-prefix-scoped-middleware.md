@@ -41,7 +41,7 @@ For a matched path, build the chain:
 
 For `NotFound`: same collection logic, trailing handler sets 404. This preserves the "middleware under prefix sees 404s under that prefix" property (lets a static-resource-style middleware installed inside `prefix("/assets", ...)` still handle 404-ish requests under that prefix).
 
-For `MethodNotAllowed`: no middlewares run (matches current behavior).
+For `MethodNotAllowed`: `middlewareTrie.collect(segments)` runs, then the 405 response is written. (Originally no middlewares ran.)
 
 ### Ordering guarantees
 
@@ -59,7 +59,7 @@ For `MethodNotAllowed`: no middlewares run (matches current behavior).
 6. Per-route middleware runs AFTER any prefix middlewares for the same route.
 7. 404 under `/api` runs `/api`-prefix middleware.
 8. 404 outside any prefix runs only root (`""`) middlewares.
-9. 405 does NOT run any middlewares (regression).
+9. 405 runs the prefix middlewares for the request path, like 404. (Originally 405 ran no middlewares; changed so authentication, CORS and security headers apply.)
 10. `install()` called after a route registration inside the same prefix still applies to that route (order-independent).
 11. Multiple `install()` calls on the same prefix preserve FIFO order.
 12. `install()` after `start()` throws `IllegalStateException`.

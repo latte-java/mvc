@@ -5,6 +5,7 @@
 package org.lattejava.web.tests.middleware;
 
 import module java.net.http;
+import module org.lattejava.http;
 import module org.lattejava.web;
 import module org.testng;
 
@@ -37,8 +38,31 @@ public class MiddlewareTest extends BaseWebTest {
   }
 
   @Test
-  public void middleware_405_doesNotRunAnyMiddlewares() throws Exception {
-    // Use case: A method mismatch returns 405 without running any middleware.
+  public void middleware_405_rootMiddlewareCanAnswerOptions() throws Exception {
+    // Use case: A root middleware that answers OPTIONS sees a preflight for a route that has no OPTIONS handler.
+    try (var web = new Web()) {
+      web.install((req, res, chain) -> {
+        if (req.getMethod().is(HTTPMethod.OPTIONS)) {
+          res.setStatus(204);
+          res.setHeader("Access-Control-Allow-Methods", "POST");
+          return;
+        }
+
+        chain.next(req, res);
+      });
+      web.post("/api/users", (_, res) -> res.setStatus(200));
+      web.start(PORT);
+
+      HttpResponse<String> response = send("OPTIONS", "/api/users");
+      assertEquals(response.statusCode(), 204);
+      assertEquals(response.headers().firstValue("Access-Control-Allow-Methods").orElse(null), "POST");
+    }
+  }
+
+  @Test
+  public void middleware_405_runsRootAndPrefixMiddlewares() throws Exception {
+    // Use case: A method mismatch runs the root and prefix middleware, skips the middleware of sibling prefixes, and
+    // then returns 405 with the Allow header.
     try (var web = new Web()) {
       var order = new java.util.ArrayList<String>();
       web.install((req, res, chain) -> {
@@ -52,11 +76,16 @@ public class MiddlewareTest extends BaseWebTest {
         });
         api.get("/users", (_, res) -> res.setStatus(200));
       });
+      web.prefix("/admin", admin -> admin.install((req, res, chain) -> {
+        order.add("admin-mw");
+        chain.next(req, res);
+      }));
       web.start(PORT);
 
       HttpResponse<String> response = send("POST", "/api/users");
       assertEquals(response.statusCode(), 405);
-      assertEquals(order, java.util.List.of());
+      assertEquals(response.headers().firstValue("Allow").orElse(null), "GET");
+      assertEquals(order, java.util.List.of("root", "api-mw"));
     }
   }
 

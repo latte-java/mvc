@@ -26,12 +26,13 @@ public interface BodySupplier<T> {
    */
   static <T> BodySupplier<T> of(Function<byte[], T> function) {
     return (req, _) -> {
-      try {
-        var body = req.getBodyBytes();
-        if (body == null || body.length == 0) {
-          return null;
-        }
+      // Read outside the try so a failure to read the body, such as one over the size limit, keeps its own status.
+      var body = req.getBodyBytes();
+      if (body == null || body.length == 0) {
+        return null;
+      }
 
+      try {
         return function.apply(body);
       } catch (RuntimeException e) {
         throw new BadRequestException("The request body could not be parsed as JSON", e);
