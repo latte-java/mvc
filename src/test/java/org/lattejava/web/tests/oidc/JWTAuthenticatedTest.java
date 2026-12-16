@@ -16,14 +16,36 @@ import static org.testng.Assert.*;
 
 public class JWTAuthenticatedTest extends BaseOIDCTest {
   @Test
-  public void accessTokenClaim_rejectsIDTokenUsedAsAccessToken() throws Exception {
-    // Use case: With an access token claim configured, an id token presented as the access token returns 401, in a
+  public void accessTokenValidator_readsHeader_andRejectsWhenItThrows() throws Exception {
+    // Use case: An access token validator can decide from the token's header, and a validator that throws rejects the
+    // token with a 401.
+    Tokens tokens = FIXTURE.login(USER_EMAIL, DEFAULT_PASSWORD);
+    var builder = OIDCConfig.builder().issuer(STANDARD_ISSUER).clientId(STANDARD_APP_ID).clientSecret(STANDARD_APP_SECRET);
+    OIDC<String> byHeader = OIDC.spa(builder.accessTokenValidator(jwt -> jwt.header().kid() != null).build(), JWT::subject);
+    OIDC<String> wrongHeader = OIDC.spa(builder.accessTokenValidator(jwt -> "no-such-key".equals(jwt.header().kid())).build(), JWT::subject);
+    OIDC<String> throwing = OIDC.spa(builder.accessTokenValidator(jwt -> jwt.getString("missing").isEmpty()).build(), JWT::subject);
+
+    try (var web = new Web()) {
+      web.get("/api/header", (_, res) -> res.setStatus(200), byHeader.authenticated());
+      web.get("/api/wrong", (_, res) -> res.setStatus(200), wrongHeader.authenticated());
+      web.get("/api/throws", (_, res) -> res.setStatus(200), throwing.authenticated());
+      web.start(PORT);
+
+      assertEquals(get("/api/header", "access_token=" + tokens.accessToken()).statusCode(), 200);
+      assertEquals(get("/api/wrong", "access_token=" + tokens.accessToken()).statusCode(), 401);
+      assertEquals(get("/api/throws", "access_token=" + tokens.accessToken()).statusCode(), 401);
+    }
+  }
+
+  @Test
+  public void accessTokenValidator_rejectsIDTokenUsedAsAccessToken() throws Exception {
+    // Use case: With an access token validator configured, an id token presented as the access token returns 401, in a
     // cookie or as a bearer token, and a real access token still reaches the handler.
     var config = OIDCConfig.builder()
                            .issuer(STANDARD_ISSUER)
                            .clientId(STANDARD_APP_ID)
                            .clientSecret(STANDARD_APP_SECRET)
-                           .accessTokenClaim("tty", "at")
+                           .accessTokenValidator(jwt -> "at".equals(jwt.getString("tty")))
                            .build();
     OIDC<String> typedSPA = OIDC.spa(config, JWT::subject);
     OIDC<String> typedAPI = OIDC.api(config, JWT::subject);
