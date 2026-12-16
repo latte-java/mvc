@@ -10,6 +10,7 @@ import module org.lattejava.http;
 import module org.lattejava.web;
 import module org.testng;
 
+import org.lattejava.web.BadRequestException;
 import org.lattejava.web.tests.*;
 
 import static org.testng.Assert.*;

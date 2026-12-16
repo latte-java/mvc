@@ -138,7 +138,8 @@ public class Web implements AutoCloseable, Configurable<Web> {
   }
 
   /**
-   * Registers a route that responds to GET requests on the given path.
+   * Registers a route that responds to GET requests on the given path. The route also serves HEAD requests for the
+   * path, unless a HEAD route is registered for it. The HTTP server drops the response body of a HEAD request.
    *
    * @param pathSpec    The path pattern to match (e.g., {@code /api/user/{id}}).
    * @param handler     The handler to invoke when the route matches.

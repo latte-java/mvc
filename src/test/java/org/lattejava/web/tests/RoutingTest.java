@@ -159,7 +159,7 @@ public class RoutingTest extends BaseWebTest {
   @Test
   public void route_405_aggregatesAllowedMethods() throws Exception {
     // Use case: A wrong-method request to a path with several separately registered methods returns 405 with an Allow
-    // header listing them in registration order.
+    // header listing them in registration order, then HEAD because the path has a GET route.
     try (var web = new Web()) {
       web.get("/resource", (_, res) -> res.setStatus(200));
       web.put("/resource", (_, res) -> res.setStatus(200));
@@ -168,7 +168,7 @@ public class RoutingTest extends BaseWebTest {
 
       HttpResponse<String> response = send("POST", "/resource");
       assertEquals(response.statusCode(), 405);
-      assertEquals(response.headers().firstValue("Allow").orElse(""), "GET, PUT, DELETE");
+      assertEquals(response.headers().firstValue("Allow").orElse(""), "GET, PUT, DELETE, HEAD");
     }
   }
 
@@ -207,7 +207,7 @@ public class RoutingTest extends BaseWebTest {
   @Test
   public void route_bothBranchesMethodMismatch_aggregatesAllow() throws Exception {
     // Use case: When a request path matches both a static and a param route but neither method, the response is 405
-    // with an Allow header listing both branches' methods, static branch first.
+    // with an Allow header listing both branches' methods, static branch first. HEAD follows the GET route's branch.
     try (var web = new Web()) {
       web.get("/users/new", (_, res) -> res.setStatus(200));
       web.delete("/users/{id}", (_, res) -> res.setStatus(204));
@@ -217,7 +217,7 @@ public class RoutingTest extends BaseWebTest {
       assertEquals(response.statusCode(), 405);
       String allow = response.headers().firstValue("Allow").orElse("");
       // The static branch's methods come before the param branch's
-      assertEquals(allow, "GET, DELETE");
+      assertEquals(allow, "GET, HEAD, DELETE");
     }
   }
 
@@ -256,6 +256,61 @@ public class RoutingTest extends BaseWebTest {
 
       HttpResponse<String> response = send("GET", "/test");
       assertEquals(response.statusCode(), 200);
+    }
+  }
+
+  @Test
+  public void route_head_explicitRouteWinsOverGet() throws Exception {
+    // Use case: A path's own HEAD route serves HEAD requests instead of its GET route, whichever was registered first,
+    // and GET requests still reach the GET route.
+    try (var web = new Web()) {
+      Handler get = (_, res) -> res.setHeader("X-Handler", "get");
+      Handler head = (_, res) -> res.setHeader("X-Handler", "head");
+      web.get("/get-first", get);
+      web.route(List.of("HEAD"), "/get-first", head);
+      web.route(List.of("HEAD"), "/head-first", head);
+      web.get("/head-first", get);
+      web.start(PORT);
+
+      for (String path : List.of("/get-first", "/head-first")) {
+        assertEquals(send("HEAD", path).headers().firstValue("X-Handler").orElse(null), "head", path);
+        assertEquals(send("GET", path).headers().firstValue("X-Handler").orElse(null), "get", path);
+      }
+    }
+  }
+
+  @Test
+  public void route_head_noGetRoute_returns405Or404() throws Exception {
+    // Use case: HEAD is only served by a GET route. A path with routes for other methods returns 405 with an Allow
+    // header that doesn't list HEAD, and a path with no routes returns 404.
+    try (var web = new Web()) {
+      web.post("/test", (_, res) -> res.setStatus(200));
+      web.start(PORT);
+
+      HttpResponse<String> response = send("HEAD", "/test");
+      assertEquals(response.statusCode(), 405);
+      assertEquals(response.headers().firstValue("Allow").orElse(""), "POST");
+
+      assertEquals(send("HEAD", "/missing").statusCode(), 404);
+    }
+  }
+
+  @Test
+  public void route_head_servedByGetRoute() throws Exception {
+    // Use case: A HEAD request for a path with a GET route and no HEAD route runs the GET handler. The handler sees
+    // the HEAD method, and its status and headers are returned without the body.
+    try (var web = new Web()) {
+      web.get("/test", (req, res) -> {
+        res.setStatus(201);
+        res.setHeader("X-Method", req.getMethod().name());
+        res.getWriter().write("body");
+      });
+      web.start(PORT);
+
+      HttpResponse<String> response = send("HEAD", "/test");
+      assertEquals(response.statusCode(), 201);
+      assertEquals(response.headers().firstValue("X-Method").orElse(null), "HEAD");
+      assertEquals(response.body(), "");
     }
   }
 
@@ -312,6 +367,20 @@ public class RoutingTest extends BaseWebTest {
 
       HttpResponse<String> response = send("GET", "/hello%20");
       assertEquals(response.statusCode(), 404);
+    }
+  }
+
+  @Test
+  public void route_lowercaseRequestMethod_returns405() throws Exception {
+    // Use case: Request methods are case-sensitive, so a lowercase method doesn't reach the uppercase route. It gets a
+    // 405 like any other method the path has no route for.
+    try (var web = new Web()) {
+      web.get("/test", (_, res) -> res.setStatus(200));
+      web.start(PORT);
+
+      HttpResponse<String> response = send("get", "/test");
+      assertEquals(response.statusCode(), 405);
+      assertEquals(response.headers().firstValue("Allow").orElse(""), "GET, HEAD");
     }
   }
 
@@ -498,14 +567,14 @@ public class RoutingTest extends BaseWebTest {
   @Test
   public void route_wrongMethod_returns405() throws Exception {
     // Use case: A request with a method not registered through route() returns 405 with an Allow header listing the
-    // registered method.
+    // registered method, and HEAD because the registered method is GET.
     try (var web = new Web()) {
       web.route(List.of("GET"), "/test", (_, res) -> res.setStatus(200));
       web.start(PORT);
 
       HttpResponse<String> response = send("POST", "/test");
       assertEquals(response.statusCode(), 405);
-      assertEquals(response.headers().firstValue("Allow").orElse(""), "GET");
+      assertEquals(response.headers().firstValue("Allow").orElse(""), "GET, HEAD");
     }
   }
 }

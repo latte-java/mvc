@@ -39,7 +39,7 @@ public class MissingHandlerTest extends BaseWebTest {
 
       HttpResponse<String> response = send("POST", "/x");
       assertEquals(response.statusCode(), 405);
-      assertEquals(response.headers().firstValue("Allow").orElse(null), "GET");
+      assertEquals(response.headers().firstValue("Allow").orElse(null), "GET, HEAD");
       assertFalse(response.headers().firstValue("X-Missing-Handler").isPresent(),
           "missingHandler must not run for 405");
     }
