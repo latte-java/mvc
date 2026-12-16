@@ -23,6 +23,11 @@ public class Tools {
                                                   .connectTimeout(Duration.ofSeconds(5))
                                                   .build();
 
+  /**
+   * The longest an IdP call may take before it fails, so a stalled IdP cannot hold a request open forever.
+   */
+  public static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
+
   private static final Cookies COOKIES = Cookies.newInstance();
 
   private Tools() {
@@ -125,6 +130,7 @@ public class Tools {
 
   public static TokenEndpointResponse postToken(OIDCConfig config, Map<String, String> form) throws IOException, InterruptedException {
     HttpRequest.Builder builder = HttpRequest.newBuilder(config.tokenEndpoint())
+                                             .timeout(REQUEST_TIMEOUT)
                                              .header("Content-Type", "application/x-www-form-urlencoded");
     Map<String, String> effectiveForm = form;
     if (config.publicClient()) {

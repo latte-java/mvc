@@ -47,6 +47,7 @@ public class TokenValidator {
           (config.clientId() + ":" + config.clientSecret()).getBytes(StandardCharsets.UTF_8)
       );
       HttpRequest req = HttpRequest.newBuilder(config.introspectionEndpoint())
+                                   .timeout(Tools.REQUEST_TIMEOUT)
                                    .header("Authorization", basic)
                                    .header("Content-Type", "application/x-www-form-urlencoded")
                                    .POST(HttpRequest.BodyPublishers.ofString(body))
