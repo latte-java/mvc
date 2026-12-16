@@ -50,7 +50,7 @@ public class RefreshTest extends BaseOIDCTest {
     assertEquals(res.headers().firstValue("Location").orElse(null), "/login");
     Cookie returnTo = getCookie(res, "oidc_return_to");
     assertNotNull(returnTo, "Expected oidc_return_to cookie");
-    assertEquals(returnTo.getValue(), BASE_URL + "/protected/page");
+    assertEquals(returnTo.getValue(), "/protected/page");
   }
 
   @Test
@@ -176,23 +176,77 @@ public class RefreshTest extends BaseOIDCTest {
   }
 
   @Test
-  public void tokenEndpointReturns5xx_clearsAuthCookies_redirectsToLogin() throws Exception {
-    // Use case: A token endpoint server error during refresh redirects to the login page with the return-to URL saved
-    // and the token cookies cleared.
+  public void tokenEndpointReturns5xx_returnsUnavailable_keepsAuthCookies() throws Exception {
+    // Use case: A token endpoint server error during refresh returns the unavailable response and leaves the token
+    // cookies alone, so the user is still signed in once the IdP recovers.
     try (MockIdP mock = new MockIdP(MOCK_PORT)) {
       OIDC<JWT> mockOIDC = OIDC.ssr(OIDCConfig.builder()
                                               .issuer(mock.issuer())
                                               .clientId("c")
                                               .clientSecret("s")
                                               .build());
-      mock.onTokenEndpoint(500, "{\"error\":\"server_error\"}");
+      mock.onTokenEndpoint(500, """
+          {"error":"server_error"}
+          """);
 
       try (var web = new Web()) {
-        web.install(OIDC.sessionEndpoints(OIDCConfig.builder()
-                                                    .issuer(mock.issuer())
-                                                    .clientId("c")
-                                                    .clientSecret("s")
-                                                    .build()));
+        web.prefix("/protected", p -> {
+          p.install(mockOIDC.authenticated());
+          p.get("/page", (_, res) -> res.setStatus(200));
+        });
+        web.start(PORT);
+
+        HttpResponse<String> res = get("/protected/page", "access_token=tampered; refresh_token=any");
+        assertEquals(res.statusCode(), 503);
+        assertEquals(res.headers().allValues("Set-Cookie"), List.of());
+      }
+    }
+  }
+
+  @Test
+  public void tokenEndpointUnreachable_returnsUnavailable_keepsAuthCookies() throws Exception {
+    // Use case: A refresh that cannot connect to the token endpoint returns the unavailable response and leaves the
+    // token cookies alone.
+    OIDC<JWT> mockOIDC;
+    try (MockIdP mock = new MockIdP(MOCK_PORT)) {
+      mockOIDC = OIDC.ssr(OIDCConfig.builder()
+                                    .issuer(mock.issuer())
+                                    .clientId("c")
+                                    .clientSecret("s")
+                                    .build());
+    }
+
+    // The IdP is down from here on
+    try (var web = new Web()) {
+      web.prefix("/protected", p -> {
+        p.install(mockOIDC.authenticated());
+        p.get("/page", (_, res) -> res.setStatus(200));
+      });
+      web.start(PORT);
+
+      HttpResponse<String> res = get("/protected/page", "access_token=tampered; refresh_token=any");
+      assertEquals(res.statusCode(), 503);
+      assertEquals(res.headers().allValues("Set-Cookie"), List.of());
+    }
+  }
+
+  @Test
+  public void tokenEndpointReturns4xx_clearsAuthCookies_redirectsToLogin() throws Exception {
+    // Use case: A token endpoint that rejects the refresh token redirects to the login page with the token cookies
+    // cleared.
+    try (MockIdP mock = new MockIdP(MOCK_PORT)) {
+      OIDCConfig config = OIDCConfig.builder()
+                                    .issuer(mock.issuer())
+                                    .clientId("c")
+                                    .clientSecret("s")
+                                    .build();
+      OIDC<JWT> mockOIDC = OIDC.ssr(config);
+      mock.onTokenEndpoint(400, """
+          {"error":"invalid_grant"}
+          """);
+
+      try (var web = new Web()) {
+        web.install(OIDC.sessionEndpoints(config));
         web.prefix("/protected", p -> {
           p.install(mockOIDC.authenticated());
           p.get("/page", (_, res) -> res.setStatus(200));
@@ -207,6 +261,34 @@ public class RefreshTest extends BaseOIDCTest {
           assertNotNull(c, "Expected cleared [" + name + "] cookie");
           assertEquals(c.getMaxAge(), Long.valueOf(0L));
         }
+      }
+    }
+  }
+
+  @Test
+  public void tokenEndpointStalls_requestEndsAfterTimeout_redirectsToLogin() throws Exception {
+    // Use case: A token endpoint that accepts the connection and never answers does not hold the request open. The
+    // refresh gives up and the request is redirected to the login page.
+    int stalledPort = 9098;
+    try (ServerSocket _ = new ServerSocket(stalledPort); var web = new Web()) {
+      OIDC<JWT> stalledOIDC = OIDC.ssr(OIDCConfig.builder()
+                                                 .issuer(STANDARD_ISSUER)
+                                                 .tokenEndpoint(URI.create("http://localhost:" + stalledPort + "/oauth2/token"))
+                                                 .clientId(STANDARD_APP_ID)
+                                                 .clientSecret(STANDARD_APP_SECRET)
+                                                 .build());
+      web.prefix("/protected", p -> {
+        p.install(stalledOIDC.authenticated());
+        p.get("/page", (_, res) -> res.setStatus(200));
+      });
+      web.start(PORT);
+
+      try (HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build()) {
+        HttpResponse<String> res = client.send(HttpRequest.newBuilder(URI.create(BASE_URL + "/protected/page"))
+                                                          .header("Cookie", "access_token=tampered; refresh_token=any")
+                                                          .timeout(Duration.ofSeconds(30))
+                                                          .build(), HttpResponse.BodyHandlers.ofString());
+        assertLoginRedirect(res);
       }
     }
   }

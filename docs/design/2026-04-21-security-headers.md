@@ -74,7 +74,7 @@ Superseded by `docs/design/2026-05-18-security-headers-immutable.md`.
 
 ## Caveats
 
-- `405 Method Not Allowed` responses skip the middleware chain (architectural decision from the prefix-scoped middleware work). Those responses carry only `Allow` and no body, so the missing security headers are not a meaningful gap.
+- None for `405 Method Not Allowed`. This design originally noted that 405 responses skipped the middleware chain. They now run the prefix middleware for the request path, the same as 404 responses, so they carry the security headers. Per-route middleware does not run on a 405, because no route was selected.
 
 ## Non-goals
 

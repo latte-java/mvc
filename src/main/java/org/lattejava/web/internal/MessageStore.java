@@ -10,15 +10,13 @@ import module java.base;
  * Loads and caches the properties files under a messages directory. Each file is read on first use and kept until it
  * changes on disk. Every lookup checks the file's last-modified time and size, and a file whose stamp differs from the
  * cached one is read again, so an edit, a new file, or a deleted file is picked up on the next lookup without a
- * restart. Missing files are remembered as missing until they appear. {@code Messages} keeps one store in each
+ * restart. Only files that exist are cached, so the cache is bounded by the directory. {@code Messages} keeps one store in each
  * {@code HTTPContext}, so the cache is shared by every request the server handles.
  *
  * @author Brian Pontarelli
  */
 public final class MessageStore {
-  private static final Entry MISSING = new Entry(null, null);
-
-  private final ConcurrentMap<String, Entry> cache = new ConcurrentHashMap<>();
+  private final ConcurrentMap<Path, Entry> cache = new ConcurrentHashMap<>();
   private final Path directory;
 
   /**
@@ -46,25 +44,27 @@ public final class MessageStore {
       return null;
     }
 
+    // Only files that exist are cached, under their normalized path, so the cache cannot outgrow the directory
     Stamp stamp = stamp(file);
-    Entry entry = cache.get(relative);
-    if (entry == null || !Objects.equals(entry.stamp, stamp)) {
-      entry = cache.compute(relative, (_, current) -> current != null && Objects.equals(current.stamp, stamp) ? current : read(file, stamp));
+    if (stamp == null) {
+      cache.remove(file);
+      return null;
     }
-    return entry.props;
+
+    Entry entry = cache.get(file);
+    if (entry == null || !entry.stamp.equals(stamp)) {
+      entry = cache.compute(file, (_, current) -> current != null && current.stamp.equals(stamp) ? current : read(file, stamp));
+    }
+    return entry == null ? null : entry.props;
   }
 
   private static Entry read(Path file, Stamp stamp) {
-    if (stamp == null) {
-      return MISSING;
-    }
-
     Properties props = new Properties();
     try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
       props.load(reader);
     } catch (NoSuchFileException e) {
-      // Deleted between the stamp and the read; the next lookup sees the new stamp
-      return MISSING;
+      // Deleted between the stamp and the read
+      return null;
     } catch (IOException e) {
       throw new UncheckedIOException("Unable to read message file [" + file + "]", e);
     }
@@ -87,7 +87,7 @@ public final class MessageStore {
   }
 
   /**
-   * A cached file. A missing file has a {@code null} stamp and {@code null} properties.
+   * A cached file.
    */
   private record Entry(Stamp stamp, Properties props) {
   }

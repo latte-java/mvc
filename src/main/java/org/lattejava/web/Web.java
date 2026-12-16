@@ -226,11 +226,15 @@ public class Web implements AutoCloseable, Configurable<Web> {
    * root instance they run for every request; on an instance created by {@link #prefix(String, Consumer)} they run only
    * for requests under that prefix. They also run before the missing handler. Multiple calls append to the existing
    * list.
+   * <p>
+   * The prefix must be made of literal segments. Middleware for routes under a path parameter goes on a literal prefix
+   * above it or on each route.
    *
    * @param middlewares One or more middlewares to install.
    * @return This Web instance for chaining.
    * @throws IllegalStateException    if called after {@link #start(int)}.
-   * @throws IllegalArgumentException if any entry in {@code middlewares} is null.
+   * @throws IllegalArgumentException if any entry in {@code middlewares} is null, or this instance's prefix has a path
+   *                                  parameter.
    */
   public Web install(Middleware... middlewares) {
     if (started.get()) {
@@ -555,9 +559,13 @@ public class Web implements AutoCloseable, Configurable<Web> {
 
         new MiddlewareChainImpl(chainMiddlewares, handler).next(request, response);
       }
-      case RouteTrie.Outcome.MethodNotAllowed(var allowedMethods, var _) -> {
-        response.setStatus(405);
-        response.setHeader("Allow", String.join(", ", allowedMethods));
+      case RouteTrie.Outcome.MethodNotAllowed(var allowedMethods, var segments) -> {
+        // The prefix middleware runs first, so authentication, CORS and security headers apply to a 405 too.
+        Handler methodNotAllowed = (_, res) -> {
+          res.setStatus(405);
+          res.setHeader("Allow", String.join(", ", allowedMethods));
+        };
+        new MiddlewareChainImpl(middlewareTrie.collect(segments), methodNotAllowed).next(request, response);
       }
       case RouteTrie.Outcome.NotFound(var segments) -> {
         Handler notFound = missingHandler != null ? missingHandler : (_, res) -> res.setStatus(404);

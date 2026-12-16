@@ -25,6 +25,12 @@ import org.lattejava.web.oidc.internal.Tools;
  * the proof-of-possession. RFC 7662 introspection is not supported for public clients because nearly all IdPs require
  * client authentication on the introspect endpoint; configuring {@code publicClient=true} with
  * {@code validateAccessToken=false} is rejected at build time.
+ * <p>
+ * An IdP signs id tokens and access tokens with keys from the same JWKS, and both carry the client id as an audience,
+ * so an id token passes as an access token unless something tells them apart. IdPs mark the token type in different
+ * places, so the check is a predicate set with {@link Builder#accessTokenValidator(Predicate)}. FusionAuth, for
+ * example, sets the {@code tty} claim to {@code at} on access tokens, and IdPs that follow RFC 9068 set the
+ * {@code typ} header to {@code at+jwt}.
  *
  * @author Brian Pontarelli
  */
@@ -41,7 +47,8 @@ public record OIDCConfig(
     List<String> scopes,
     Function<JWT, Set<String>> roleExtractor,
     boolean validateAccessToken,
-    boolean publicClient
+    boolean publicClient,
+    Predicate<JWT> accessTokenValidator
 ) {
 
   /**
@@ -57,6 +64,7 @@ public record OIDCConfig(
    * {@link #build()} to produce an immutable config — validation runs at build time and throws on violation.
    */
   public static class Builder {
+    private Predicate<JWT> accessTokenValidator;
     private URI authorizeEndpoint;
     private String clientId;
     private String clientSecret;
@@ -73,6 +81,25 @@ public record OIDCConfig(
     private URI tokenEndpoint;
     private URI userinfoEndpoint;
     private boolean validateAccessToken = true;
+
+    /**
+     * Sets a check that every access token must pass after its signature and audience are verified. Use it to reject
+     * a token of another type, such as an id token. Not set by default, because the way a token's type is marked
+     * differs by IdP. A token is rejected when the predicate returns {@code false} or throws.
+     * <p>
+     * For FusionAuth: {@code jwt -> "at".equals(jwt.getString("tty"))}. For an IdP that follows RFC 9068:
+     * {@code jwt -> "at+jwt".equals(jwt.header().typ())}.
+     * <p>
+     * With {@code validateAccessToken(false)} the JWT is built from the introspection response, so it has the
+     * response's claims and no header.
+     *
+     * @param validator The check, which returns {@code true} for an access token.
+     * @return This builder.
+     */
+    public Builder accessTokenValidator(Predicate<JWT> validator) {
+      this.accessTokenValidator = Objects.requireNonNull(validator, "validator must not be null");
+      return this;
+    }
 
     public Builder authorizeEndpoint(URI value) {
       this.authorizeEndpoint = value;
@@ -140,7 +167,7 @@ public record OIDCConfig(
 
       return new OIDCConfig(issuer, authorizeEndpoint, tokenEndpoint, userinfoEndpoint, jwksEndpoint,
           logoutEndpoint, introspectionEndpoint, clientId, clientSecret, scopes, roleExtractor, validateAccessToken,
-          publicClient);
+          publicClient, accessTokenValidator);
     }
 
     public Builder clientId(String value) {

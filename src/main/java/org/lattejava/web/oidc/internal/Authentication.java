@@ -4,6 +4,7 @@
  */
 package org.lattejava.web.oidc.internal;
 
+import module java.base;
 import module org.lattejava.http;
 import module org.lattejava.jwt;
 import module org.lattejava.web;
@@ -53,7 +54,15 @@ public class Authentication implements Middleware {
         return;
       }
 
-      Tokens refreshed = Tools.refresh(config, tokens.refreshToken());
+      Tokens refreshed;
+      try {
+        refreshed = Tools.refresh(config, tokens.refreshToken());
+      } catch (IOException e) {
+        // The IdP is down, which says nothing about the refresh token. Keep the cookies so the session survives.
+        challenge.unavailable(req, res);
+        return;
+      }
+
       if (refreshed == null) {
         challenge.unauthenticated(req, res, writer, false);
         return;
