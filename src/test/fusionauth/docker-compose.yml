@@ -21,10 +21,10 @@ services:
     volumes:
       - db_data:/var/lib/postgresql/data
 
-  # This is the main FusionAuth application. Pinned because the OIDC tests assert the endpoint URLs from its discovery
-  # document, which can change between versions.
+  # This is the main FusionAuth application. Always pulled so local runs test the same version as CI.
   fusionauth:
-    image: fusionauth/fusionauth-app:1.72.0
+    image: fusionauth/fusionauth-app:latest
+    pull_policy: always
     depends_on:
       db:
         condition: service_healthy
