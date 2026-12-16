@@ -8,6 +8,8 @@ import module java.base;
 import module org.lattejava.http;
 import module org.lattejava.web;
 
+import org.lattejava.web.internal.JSONWriter;
+
 /**
  * A middleware that catches exceptions thrown by downstream middlewares or handlers and renders an HTTP error
  * response.
@@ -38,7 +40,7 @@ public class ExceptionHandler implements Middleware {
     String message = e.getMessage();
     if (message != null) {
       res.setContentType("application/json");
-      res.getWriter().write("{\"error\":\"" + e.getClass().getSimpleName() + "\", \"message\":\"" + escapeJSON(message) + "\"}");
+      res.getWriter().write("{\"error\":\"" + e.getClass().getSimpleName() + "\", \"message\":" + JSONWriter.acquire(false).stringElement(message).finishString() + "}");
     }
   };
 
@@ -97,25 +99,6 @@ public class ExceptionHandler implements Middleware {
         throw e;
       }
     }
-  }
-
-  private static String escapeJSON(String value) {
-    StringBuilder sb = new StringBuilder(value.length() + 16);
-    for (int i = 0; i < value.length(); i++) {
-      char c = value.charAt(i);
-      switch (c) {
-        case '"' -> sb.append("\\\"");
-        case '\\' -> sb.append("\\\\");
-        default -> {
-          if (c < 0x20) {
-            sb.append(String.format("\\u%04x", (int) c));
-          } else {
-            sb.append(c);
-          }
-        }
-      }
-    }
-    return sb.toString();
   }
 
   /**
