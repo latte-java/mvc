@@ -266,9 +266,9 @@ public class RefreshTest extends BaseOIDCTest {
   }
 
   @Test
-  public void tokenEndpointStalls_requestEndsAfterTimeout_redirectsToLogin() throws Exception {
+  public void tokenEndpointStalls_requestEndsAfterTimeout_returnsUnavailable_keepsAuthCookies() throws Exception {
     // Use case: A token endpoint that accepts the connection and never answers does not hold the request open. The
-    // refresh gives up and the request is redirected to the login page.
+    // refresh gives up, the request gets the unavailable response, and the token cookies are left alone.
     int stalledPort = 9098;
     try (ServerSocket _ = new ServerSocket(stalledPort); var web = new Web()) {
       OIDC<JWT> stalledOIDC = OIDC.ssr(OIDCConfig.builder()
@@ -288,7 +288,8 @@ public class RefreshTest extends BaseOIDCTest {
                                                           .header("Cookie", "access_token=tampered; refresh_token=any")
                                                           .timeout(Duration.ofSeconds(30))
                                                           .build(), HttpResponse.BodyHandlers.ofString());
-        assertLoginRedirect(res);
+        assertEquals(res.statusCode(), 503);
+        assertEquals(res.headers().allValues("Set-Cookie"), List.of());
       }
     }
   }
