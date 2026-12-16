@@ -1,0 +1,59 @@
+name: test
+
+# Run the tests when code is pushed to `main`
+on:
+  push:
+    branches: [ main, robotdan/ci-test-workflow ]
+
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+      # Started first so FusionAuth boots while Latte installs
+      - name: Start FusionAuth
+        working-directory: src/test/fusionauth
+        run: docker compose up -d
+      - name: Install Latte
+        run: |
+          curl -fsSL https://lattejava.org/javaenv/install | bash
+          curl -fsSL https://lattejava.org/cli/install | bash
+          ~/.local/bin/javaenv install 25
+          cat <<EOF > ~/.config/latte/config.properties
+          latteRepositoryS3AccessKeyID=fake
+          latteRepositoryS3SecretAccessKey=fake
+          latteRepositoryS3URL=https://fake.r2.cloudflarestorage.com
+          EOF
+        shell: bash
+      # The kickstart's last request registers the standard user with the public CLI app
+      - name: Wait for the FusionAuth kickstart
+        working-directory: src/test/fusionauth
+        run: |
+          api_key=$(jq -r .variables.apiKey kickstart/kickstart.json)
+          url=http://localhost:9012/api/user/registration/10000000-0000-0000-0000-000000000010/30000000-0000-0000-0000-000000000001
+          for i in $(seq 60); do
+            if curl -fs -o /dev/null --max-time 5 -H "Authorization: $api_key" "$url"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "FusionAuth didn't finish the kickstart within 5 minutes"
+          docker compose logs fusionauth
+          exit 1
+        shell: bash
+      - name: Run the build
+        run: |
+          export PATH=~/.local/bin:$PATH
+          latte clean int
+        shell: bash
+      - name: Archive TestNG reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testng-reports
+          path: build/test-reports
+          retention-days: 1
