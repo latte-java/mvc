@@ -4,6 +4,7 @@
  */
 package org.lattejava.web.oidc;
 
+import module java.base;
 import module org.lattejava.http;
 
 import org.lattejava.web.*;
@@ -40,19 +41,29 @@ public record BrowserSettings(
 
   /**
    * A builder for {@link BrowserSettings}. The token transport defaults to a {@link CookieTokenReader} /
-   * {@link CookieTokenWriter} pair using the default cookie names ({@code access_token}, {@code refresh_token},
-   * {@code id_token}) and a 30-day refresh-cookie max age. To change cookie names, max age, or the transport mechanism
-   * entirely, supply a configured {@link #tokenReader(TokenReader)} / {@link #tokenWriter(TokenWriter)}.
+   * {@link CookieTokenWriter} pair using the token cookie names ({@code access_token}, {@code refresh_token},
+   * {@code id_token} unless set) and a 30-day refresh-cookie max age. To replace the transport entirely, supply a
+   * {@link #tokenReader(TokenReader)} / {@link #tokenWriter(TokenWriter)}; the token cookie names are then unused.
+   * <p>
+   * Any of the cookie names may carry the {@code __Host-} prefix, so that no other host on the domain can set or
+   * shadow them. The cookie writer adds the attributes the prefix requires.
+   * <p>
+   * The id token cookie is readable by scripts, so its name can't carry the {@code __Http-} or {@code __Host-Http-}
+   * prefix, which require {@code HttpOnly}. {@link #build()} throws {@link IllegalStateException} for such a name. The
+   * access and refresh token cookies are {@code HttpOnly} and may use any prefix.
    */
   public static class Builder {
+    private String accessTokenCookieName = CookieTokenWriter.ACCESS_TOKEN_COOKIE;
     private String callbackPath = "/oidc/return";
     private String errorPage = "/";
     private Handler forbiddenHandler = Defaults::forbidden;
+    private String idTokenCookieName = CookieTokenWriter.ID_TOKEN_COOKIE;
     private String loginPath = "/login";
     private String logoutPath = "/logout";
     private String logoutReturnPath = "/oidc/logout-return";
     private String postLoginPage = "/";
     private String postLogoutPage = "/";
+    private String refreshTokenCookieName = CookieTokenWriter.REFRESH_TOKEN_COOKIE;
     private String returnToCookieName = "oidc_return_to";
     private String stateCookieName = "oidc_state";
     private TokenReader tokenReader;
@@ -66,10 +77,27 @@ public record BrowserSettings(
      * @return The settings.
      */
     public BrowserSettings build() {
-      TokenReader reader = tokenReader != null ? tokenReader : new CookieTokenReader();
-      TokenWriter writer = tokenWriter != null ? tokenWriter : new CookieTokenWriter();
+      // The default writer makes the id token cookie readable by scripts, which the Http prefixes forbid. Failing here
+      // beats failing in the callback, after the user has logged in.
+      if (tokenWriter == null &&
+          (idTokenCookieName.regionMatches(true, 0, "__Http-", 0, 7) || idTokenCookieName.regionMatches(true, 0, "__Host-Http-", 0, 12))) {
+        throw new IllegalStateException("The id token cookie [" + idTokenCookieName + "] has a prefix that requires HttpOnly, but the id token cookie is readable by scripts. Use the [__Host-] or [__Secure-] prefix instead");
+      }
+
+      TokenReader reader = tokenReader != null
+          ? tokenReader
+          : new CookieTokenReader(accessTokenCookieName, refreshTokenCookieName, idTokenCookieName);
+      TokenWriter writer = tokenWriter != null
+          ? tokenWriter
+          : new CookieTokenWriter(accessTokenCookieName, refreshTokenCookieName, idTokenCookieName,
+              CookieTokenWriter.REFRESH_TOKEN_MAX_AGE);
       return new BrowserSettings(reader, writer, stateCookieName, returnToCookieName, loginPath, callbackPath,
           logoutPath, logoutReturnPath, postLoginPage, postLogoutPage, errorPage, forbiddenHandler, unavailableHandler);
+    }
+
+    public Builder accessTokenCookieName(String value) {
+      this.accessTokenCookieName = Objects.requireNonNull(value, "accessTokenCookieName must not be null");
+      return this;
     }
 
     public Builder callbackPath(String value) {
@@ -84,6 +112,11 @@ public record BrowserSettings(
 
     public Builder forbiddenHandler(Handler value) {
       this.forbiddenHandler = value;
+      return this;
+    }
+
+    public Builder idTokenCookieName(String value) {
+      this.idTokenCookieName = Objects.requireNonNull(value, "idTokenCookieName must not be null");
       return this;
     }
 
@@ -109,6 +142,11 @@ public record BrowserSettings(
 
     public Builder postLogoutPage(String value) {
       this.postLogoutPage = value;
+      return this;
+    }
+
+    public Builder refreshTokenCookieName(String value) {
+      this.refreshTokenCookieName = Objects.requireNonNull(value, "refreshTokenCookieName must not be null");
       return this;
     }
 

@@ -4,6 +4,7 @@
  */
 package org.lattejava.web.tests.test;
 
+import module java.base;
 import module org.lattejava.http;
 import module org.lattejava.jwt;
 import module org.lattejava.web;
@@ -54,6 +55,34 @@ public class OIDCTestFixtureTest extends BaseWebTest {
     assertFalse(accessToken.value.isBlank());
     assertFalse(idToken.value.isBlank());
     assertFalse(refreshToken.value.isBlank());
+  }
+
+  @Test
+  public void login_customCookieNames_thenLogout() throws Exception {
+    // Use case: An app with renamed token cookies logs in through the fixture. The jar holds the renamed cookies and no
+    // default names, a protected route accepts them, and logout() empties the jar.
+    BrowserSettings browser = BrowserSettings.builder()
+                                             .accessTokenCookieName("__Host-access_token")
+                                             .idTokenCookieName("__Host-id_token")
+                                             .refreshTokenCookieName("__Host-refresh_token")
+                                             .build();
+    try (var web = new Web()) {
+      web.prefix("/protected", p -> {
+        p.install(OIDC.ssr(oidcConfig, browser, JWT::subject).authenticated());
+        p.get("/me", (_, res) -> res.setStatus(200));
+      });
+      web.start(PORT);
+
+      var webTest = new WebTest(PORT);
+      var fixture = new OIDCTestFixture(webTest, oidcConfig, browser);
+      fixture.login(FusionAuthFixture.USER_EMAIL, FusionAuthFixture.DEFAULT_PASSWORD);
+
+      assertEquals(webTest.cookies.cookies.keySet(), Set.of("__Host-access_token", "__Host-id_token", "__Host-refresh_token"));
+      webTest.get("/protected/me").assertStatus(200);
+
+      fixture.logout();
+      assertTrue(webTest.cookies.cookies.isEmpty());
+    }
   }
 
   @Test
