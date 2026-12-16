@@ -43,6 +43,8 @@ public class OIDCConfigTest {
     assertEquals(config.scopes(), List.of("openid", "profile", "email", "offline_access"));
     assertTrue(config.validateAccessToken());
     assertNotNull(config.roleExtractor());
+    assertNull(config.accessTokenClaimName());
+    assertNull(config.accessTokenClaimValue());
   }
 
   @Test

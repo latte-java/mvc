@@ -77,7 +77,8 @@ public class TokenValidator {
    * Validates an access token. When {@link OIDCConfig#validateAccessToken()} is {@code true} the token is decoded
    * locally as a JWT against the configured JWKS; when it is {@code false} the token is validated via RFC 7662
    * introspection (which also handles opaque tokens). In either case the audience claim must contain the configured
-   * client ID.
+   * client ID, and the claim named by {@link OIDCConfig#accessTokenClaimName()}, when set, must have the configured
+   * value.
    *
    * @param token The access token to validate.
    * @return The validation result: {@link Result.Valid} carrying the bound JWT, {@link Result.Invalid} for any
@@ -116,6 +117,11 @@ public class TokenValidator {
   private void validateJWT(JWT jwt) {
     if (!jwt.audience().contains(config.clientId())) {
       throw new InvalidJWTException("The aud claim [" + jwt.audience() + "] does not contain the client id [" + config.clientId() + "]");
+    }
+
+    String claim = config.accessTokenClaimName();
+    if (claim != null && !config.accessTokenClaimValue().equals(jwt.getString(claim))) {
+      throw new InvalidJWTException("The [" + claim + "] claim is not [" + config.accessTokenClaimValue() + "], so this is not an access token");
     }
   }
 

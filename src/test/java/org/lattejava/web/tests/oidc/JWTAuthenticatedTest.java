@@ -7,6 +7,7 @@ package org.lattejava.web.tests.oidc;
 import module java.base;
 import module java.net.http;
 import module org.lattejava.http;
+import module org.lattejava.jwt;
 import module org.lattejava.web;
 import module org.testng;
 
@@ -14,6 +15,39 @@ import static org.lattejava.web.tests.oidc.FusionAuthFixture.*;
 import static org.testng.Assert.*;
 
 public class JWTAuthenticatedTest extends BaseOIDCTest {
+  @Test
+  public void accessTokenClaim_rejectsIDTokenUsedAsAccessToken() throws Exception {
+    // Use case: With an access token claim configured, an id token presented as the access token returns 401, in a
+    // cookie or as a bearer token, and a real access token still reaches the handler.
+    var config = OIDCConfig.builder()
+                           .issuer(STANDARD_ISSUER)
+                           .clientId(STANDARD_APP_ID)
+                           .clientSecret(STANDARD_APP_SECRET)
+                           .accessTokenClaim("tty", "at")
+                           .build();
+    OIDC<String> typedSPA = OIDC.spa(config, JWT::subject);
+    OIDC<String> typedAPI = OIDC.api(config, JWT::subject);
+    Tokens tokens = FIXTURE.login(USER_EMAIL, DEFAULT_PASSWORD);
+
+    try (var web = new Web()) {
+      web.get("/api/me", (_, res) -> res.setStatus(200), typedSPA.authenticated());
+      web.get("/api/bearer", (_, res) -> res.setStatus(200), typedAPI.authenticated());
+      web.start(PORT);
+
+      assertEquals(get("/api/me", "access_token=" + tokens.accessToken()).statusCode(), 200);
+      assertEquals(get("/api/me", "access_token=" + tokens.idToken()).statusCode(), 401);
+
+      try (var client = HttpClient.newHttpClient()) {
+        for (var entry : Map.of(tokens.accessToken(), 200, tokens.idToken(), 401).entrySet()) {
+          HttpRequest req = HttpRequest.newBuilder(URI.create(BASE_URL + "/api/bearer"))
+                                       .header("Authorization", "Bearer " + entry.getKey())
+                                       .build();
+          assertEquals(client.send(req, HttpResponse.BodyHandlers.discarding()).statusCode(), (int) entry.getValue());
+        }
+      }
+    }
+  }
+
   @Test
   public void invalidAccessToken_invalidRefreshToken_clearsAuthCookies_returns401() throws Exception {
     // Use case: A SPA request with invalid access and refresh tokens returns 401 without a redirect and clears the

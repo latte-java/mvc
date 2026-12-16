@@ -25,6 +25,11 @@ import org.lattejava.web.oidc.internal.Tools;
  * the proof-of-possession. RFC 7662 introspection is not supported for public clients because nearly all IdPs require
  * client authentication on the introspect endpoint; configuring {@code publicClient=true} with
  * {@code validateAccessToken=false} is rejected at build time.
+ * <p>
+ * An IdP signs id tokens and access tokens with keys from the same JWKS, and both carry the client id as an audience,
+ * so an id token passes as an access token unless something tells them apart. When the IdP marks the token type in a
+ * claim, name it with {@link Builder#accessTokenClaim(String, String)} and tokens without that claim value are
+ * rejected. FusionAuth, for example, sets {@code tty} to {@code at} on access tokens.
  *
  * @author Brian Pontarelli
  */
@@ -41,7 +46,9 @@ public record OIDCConfig(
     List<String> scopes,
     Function<JWT, Set<String>> roleExtractor,
     boolean validateAccessToken,
-    boolean publicClient
+    boolean publicClient,
+    String accessTokenClaimName,
+    String accessTokenClaimValue
 ) {
 
   /**
@@ -57,6 +64,8 @@ public record OIDCConfig(
    * {@link #build()} to produce an immutable config — validation runs at build time and throws on violation.
    */
   public static class Builder {
+    private String accessTokenClaimName;
+    private String accessTokenClaimValue;
     private URI authorizeEndpoint;
     private String clientId;
     private String clientSecret;
@@ -73,6 +82,21 @@ public record OIDCConfig(
     private URI tokenEndpoint;
     private URI userinfoEndpoint;
     private boolean validateAccessToken = true;
+
+    /**
+     * Requires every access token to carry the given claim with the given value, so that a token of another type,
+     * such as an id token, is rejected. Not set by default, because the claim that marks the token type differs by
+     * IdP. It applies to locally validated tokens and to introspection responses.
+     *
+     * @param name  The claim name (for example {@code tty} for FusionAuth).
+     * @param value The value an access token has for that claim (for example {@code at}).
+     * @return This builder.
+     */
+    public Builder accessTokenClaim(String name, String value) {
+      this.accessTokenClaimName = Objects.requireNonNull(name, "name must not be null");
+      this.accessTokenClaimValue = Objects.requireNonNull(value, "value must not be null");
+      return this;
+    }
 
     public Builder authorizeEndpoint(URI value) {
       this.authorizeEndpoint = value;
@@ -140,7 +164,7 @@ public record OIDCConfig(
 
       return new OIDCConfig(issuer, authorizeEndpoint, tokenEndpoint, userinfoEndpoint, jwksEndpoint,
           logoutEndpoint, introspectionEndpoint, clientId, clientSecret, scopes, roleExtractor, validateAccessToken,
-          publicClient);
+          publicClient, accessTokenClaimName, accessTokenClaimValue);
     }
 
     public Builder clientId(String value) {
