@@ -80,14 +80,14 @@ public class LoginRedirectTest extends BaseOIDCTest {
 
   @Test
   public void loginPath_doesNotSetReturnToCookie_forCharactersBrowsersRewrite() throws Exception {
-    // Use case: A return-to path holding a control character or a backslash is ignored and no return-to cookie is set.
-    // Browsers drop tabs and newlines and turn backslashes into slashes, which makes such a path a URL for another
-    // host.
+    // Use case: A return-to path holding a control character, a backslash or a semicolon is ignored and no return-to
+    // cookie is set. Browsers drop tabs and newlines and turn backslashes into slashes, which makes such a path a URL
+    // for another host, and a cookie value cannot hold a semicolon.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.start(PORT);
 
-      for (String evil : List.of("/\t/evil.com/path", "/\n/evil.com/path", "/\r/evil.com/path", "/\\evil.com/path", "/a/..\\..\\evil.com")) {
+      for (String evil : List.of("/\t/evil.com/path", "/\n/evil.com/path", "/\r/evil.com/path", "/\\evil.com/path", "/a/..\\..\\evil.com", "/a;b")) {
         HttpResponse<String> res = get("/login?return_to=" + URLEncoder.encode(evil, StandardCharsets.UTF_8), null);
         assertEquals(res.statusCode(), 302);
         assertNull(getCookie(res, "oidc_return_to"), "Expected no oidc_return_to cookie for [" + URLEncoder.encode(evil, StandardCharsets.UTF_8) + "]");
@@ -174,9 +174,30 @@ public class LoginRedirectTest extends BaseOIDCTest {
   }
 
   @Test
+  public void unauthenticatedRequest_redirectsToLoginPath_withoutReturnToCookie_forSemicolon() throws Exception {
+    // Use case: An unauthenticated request whose path or query string has a semicolon, which a cookie value cannot
+    // hold, still redirects to the login path, with no return-to cookie.
+    try (var web = new Web()) {
+      web.install(sessionEndpoints);
+      web.prefix("/protected", p -> {
+        p.install(ssr.authenticated());
+        p.get("/{id}", (_, res) -> res.setStatus(200));
+      });
+      web.start(PORT);
+
+      for (String path : List.of("/protected/a;b", "/protected/a?sort=name;desc")) {
+        HttpResponse<String> res = get(path, null);
+        assertEquals(res.statusCode(), 302, "Unexpected status for [" + path + "]");
+        assertEquals(res.headers().firstValue("Location").orElse(null), "/login");
+        assertNull(getCookie(res, "oidc_return_to"), "Expected no oidc_return_to cookie for [" + path + "]");
+      }
+    }
+  }
+
+  @Test
   public void unauthenticatedRequest_redirectsToLoginPath_withReturnToCookie() throws Exception {
-    // Use case: An unauthenticated request to a protected page redirects to the login path and saves the original URL
-    // in a transient, HttpOnly, SameSite=Strict cookie.
+    // Use case: An unauthenticated request to a protected page redirects to the login path and saves the original path
+    // and query string in a transient, HttpOnly, SameSite=Strict cookie.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.prefix("/protected", p -> {
@@ -185,13 +206,13 @@ public class LoginRedirectTest extends BaseOIDCTest {
       });
       web.start(PORT);
 
-      HttpResponse<String> res = get("/protected/foo", null);
+      HttpResponse<String> res = get("/protected/foo?tab=billing&page=2", null);
       assertEquals(res.statusCode(), 302);
       assertEquals(res.headers().firstValue("Location").orElse(null), "/login");
 
       Cookie returnTo = getCookie(res, "oidc_return_to");
       assertNotNull(returnTo, "Expected oidc_return_to cookie");
-      assertEquals(returnTo.getValue(), "/protected/foo");
+      assertEquals(returnTo.getValue(), "/protected/foo?tab=billing&page=2");
       assertTrue(returnTo.isHttpOnly(), "Expected HttpOnly");
       assertEquals(returnTo.getSameSite(), Cookie.SameSite.Strict);
       assertNull(returnTo.getMaxAge(), "return-to cookie should be transient");

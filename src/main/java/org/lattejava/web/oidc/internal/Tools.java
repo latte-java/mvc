@@ -115,7 +115,8 @@ public class Tools {
   /**
    * Determines if a return-to value keeps the browser on this application. A safe value is a path that starts with a
    * single slash. Control characters and backslashes are rejected anywhere in the value because browsers drop or
-   * rewrite them when they parse a URL, which can turn a path into a URL for another host.
+   * rewrite them when they parse a URL, which can turn a path into a URL for another host. A semicolon is rejected
+   * because a cookie value cannot hold one.
    *
    * @param value The return-to value, which may be {@code null}.
    * @return {@code true} if the browser can be redirected to the value.
@@ -127,7 +128,7 @@ public class Tools {
 
     for (int i = 0; i < value.length(); i++) {
       char c = value.charAt(i);
-      if (c < 0x20 || c == 0x7F || c == '\\') {
+      if (c < 0x20 || c == 0x7F || c == '\\' || c == ';') {
         return false;
       }
     }
