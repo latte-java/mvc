@@ -176,23 +176,77 @@ public class RefreshTest extends BaseOIDCTest {
   }
 
   @Test
-  public void tokenEndpointReturns5xx_clearsAuthCookies_redirectsToLogin() throws Exception {
-    // Use case: A token endpoint server error during refresh redirects to the login page with the return-to URL saved
-    // and the token cookies cleared.
+  public void tokenEndpointReturns5xx_returnsUnavailable_keepsAuthCookies() throws Exception {
+    // Use case: A token endpoint server error during refresh returns the unavailable response and leaves the token
+    // cookies alone, so the user is still signed in once the IdP recovers.
     try (MockIdP mock = new MockIdP(MOCK_PORT)) {
       OIDC<JWT> mockOIDC = OIDC.ssr(OIDCConfig.builder()
                                               .issuer(mock.issuer())
                                               .clientId("c")
                                               .clientSecret("s")
                                               .build());
-      mock.onTokenEndpoint(500, "{\"error\":\"server_error\"}");
+      mock.onTokenEndpoint(500, """
+          {"error":"server_error"}
+          """);
 
       try (var web = new Web()) {
-        web.install(OIDC.sessionEndpoints(OIDCConfig.builder()
-                                                    .issuer(mock.issuer())
-                                                    .clientId("c")
-                                                    .clientSecret("s")
-                                                    .build()));
+        web.prefix("/protected", p -> {
+          p.install(mockOIDC.authenticated());
+          p.get("/page", (_, res) -> res.setStatus(200));
+        });
+        web.start(PORT);
+
+        HttpResponse<String> res = get("/protected/page", "access_token=tampered; refresh_token=any");
+        assertEquals(res.statusCode(), 503);
+        assertEquals(res.headers().allValues("Set-Cookie"), List.of());
+      }
+    }
+  }
+
+  @Test
+  public void tokenEndpointUnreachable_returnsUnavailable_keepsAuthCookies() throws Exception {
+    // Use case: A refresh that cannot connect to the token endpoint returns the unavailable response and leaves the
+    // token cookies alone.
+    OIDC<JWT> mockOIDC;
+    try (MockIdP mock = new MockIdP(MOCK_PORT)) {
+      mockOIDC = OIDC.ssr(OIDCConfig.builder()
+                                    .issuer(mock.issuer())
+                                    .clientId("c")
+                                    .clientSecret("s")
+                                    .build());
+    }
+
+    // The IdP is down from here on
+    try (var web = new Web()) {
+      web.prefix("/protected", p -> {
+        p.install(mockOIDC.authenticated());
+        p.get("/page", (_, res) -> res.setStatus(200));
+      });
+      web.start(PORT);
+
+      HttpResponse<String> res = get("/protected/page", "access_token=tampered; refresh_token=any");
+      assertEquals(res.statusCode(), 503);
+      assertEquals(res.headers().allValues("Set-Cookie"), List.of());
+    }
+  }
+
+  @Test
+  public void tokenEndpointReturns4xx_clearsAuthCookies_redirectsToLogin() throws Exception {
+    // Use case: A token endpoint that rejects the refresh token redirects to the login page with the token cookies
+    // cleared.
+    try (MockIdP mock = new MockIdP(MOCK_PORT)) {
+      OIDCConfig config = OIDCConfig.builder()
+                                    .issuer(mock.issuer())
+                                    .clientId("c")
+                                    .clientSecret("s")
+                                    .build();
+      OIDC<JWT> mockOIDC = OIDC.ssr(config);
+      mock.onTokenEndpoint(400, """
+          {"error":"invalid_grant"}
+          """);
+
+      try (var web = new Web()) {
+        web.install(OIDC.sessionEndpoints(config));
         web.prefix("/protected", p -> {
           p.install(mockOIDC.authenticated());
           p.get("/page", (_, res) -> res.setStatus(200));

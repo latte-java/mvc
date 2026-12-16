@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A token refresh that fails because the IdP is down no longer signs the user out. When the token endpoint can't be reached or answers with a 5xx, `authenticated()` now responds through the profile's unavailable handling (503 by default) and leaves the token cookies alone, the same as it does when token validation can't reach the IdP. Before, the token cookies were cleared and the browser was redirected to login. A refresh the IdP rejects still clears the cookies and challenges.
 - `WebTest.buildURI` appends URL parameters to a query string already in the path. `get("/search?id=7")` with `withURLParameter("k", "v")` used to send `/search?id=7?k=v`, and now sends `/search?id=7&k=v`.
 
 ## [0.12.1] - 2026-12-05
