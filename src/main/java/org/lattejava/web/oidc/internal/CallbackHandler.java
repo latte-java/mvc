@@ -39,10 +39,16 @@ public class CallbackHandler implements Handler {
 
     // The cookie holds the state and the PKCE verifier as [state.verifier]. A cookie with no verifier is a state that
     // is also the verifier, which is what OIDCTestFixture and logins started before an upgrade use.
-    String queryState = req.getURLParameter("state");
     String cookie = Tools.readCookie(req, browser.stateCookieName());
-    int dot = cookie == null ? -1 : cookie.indexOf('.');
-    String cookieState = dot < 0 ? cookie : cookie.substring(0, dot);
+    String cookieState = cookie;
+    String codeVerifier = cookie;
+    int separator = cookie == null ? -1 : cookie.indexOf('.');
+    if (separator >= 0) {
+      cookieState = cookie.substring(0, separator);
+      codeVerifier = cookie.substring(separator + 1);
+    }
+
+    String queryState = req.getURLParameter("state");
     if (queryState == null || !queryState.equals(cookieState)) {
       redirectError(req, res, "invalid_state", "Invalid state");
       return;
@@ -57,7 +63,7 @@ public class CallbackHandler implements Handler {
     URI redirectURI = URI.create(req.getBaseURL() + browser.callbackPath());
     Tools.TokenEndpointResponse tok;
     try {
-      tok = exchangeCode(code, redirectURI, cookie.substring(dot + 1));
+      tok = exchangeCode(code, redirectURI, codeVerifier);
     } catch (Exception e) {
       redirectError(req, res, "token_exchange_failed", "Token exchange failed");
       return;

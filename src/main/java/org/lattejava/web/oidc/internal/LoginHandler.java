@@ -9,8 +9,9 @@ import module org.lattejava.http;
 import module org.lattejava.web;
 
 /**
- * Redirects the browser to the IdP's authorization endpoint with PKCE. The random state value doubles as the PKCE code
- * verifier and is stored in a transient cookie, as is any safe {@code return_to} path.
+ * Redirects the browser to the IdP's authorization endpoint with PKCE. The random state and a separate random PKCE code
+ * verifier are stored together in a transient cookie as {@code state.verifier}. Only the state is sent in the URL. Any
+ * safe {@code return_to} path is stored in a second transient cookie.
  *
  * @author Brian Pontarelli
  */

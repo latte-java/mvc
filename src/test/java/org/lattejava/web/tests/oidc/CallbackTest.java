@@ -225,7 +225,7 @@ public class CallbackTest extends BaseOIDCTest {
   @Test
   public void successfulCodeExchange_redirectsToReturnToCookie_whenSet() throws Exception {
     // Use case: A successful code exchange sets the auth cookies and redirects to the URL saved in the return-to
-    // cookie.
+    // cookie, when that URL is on this application's base URL. The query string is kept.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.start(PORT);
@@ -233,9 +233,9 @@ public class CallbackTest extends BaseOIDCTest {
       var auth = FIXTURE.fetchAuthorizationCode(USER_EMAIL, DEFAULT_PASSWORD, BASE_URL + "/oidc/return");
 
       HttpResponse<String> res = get("/oidc/return?code=" + auth.code() + "&state=" + auth.state(),
-          "oidc_state=" + auth.state() + "; oidc_return_to=" + BASE_URL + "/dashboard");
+          "oidc_state=" + auth.state() + "; oidc_return_to=" + BASE_URL + "/dashboard?tab=billing");
       assertEquals(res.statusCode(), 302);
-      assertEquals(res.headers().firstValue("Location").orElse(null), BASE_URL + "/dashboard");
+      assertEquals(res.headers().firstValue("Location").orElse(null), BASE_URL + "/dashboard?tab=billing");
 
       assertAuthCookies(res);
     }
