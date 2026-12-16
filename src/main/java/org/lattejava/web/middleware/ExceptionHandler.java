@@ -29,15 +29,16 @@ public class ExceptionHandler implements Middleware {
   /**
    * The default renderer used for any {@link HTTPException} that has no more-specific renderer. It sets the status from
    * {@link HTTPException#status()} (or {@code 500} for any other exception) and, when the exception has a message,
-   * writes a JSON body with the exception's simple class name under {@code error} and the message under
-   * {@code message}. An exception without a message produces an empty body.
+   * writes an {@code application/json} body with the exception's simple class name under {@code error} and the message
+   * under {@code message}. An exception without a message produces an empty body.
    */
   public static final ErrorRenderer DEFAULT_RENDERER = (_, res, e) -> {
     int status = (e instanceof HTTPException he) ? he.status() : 500;
     res.setStatus(status);
     String message = e.getMessage();
     if (message != null) {
-      res.getWriter().write("{\"error\":\"" + e.getClass().getSimpleName() + "\", \"message\":\"" + message.replace("\"", "\\\"") + "\"}");
+      res.setContentType("application/json");
+      res.getWriter().write("{\"error\":\"" + e.getClass().getSimpleName() + "\", \"message\":\"" + escapeJSON(message) + "\"}");
     }
   };
 
@@ -96,6 +97,25 @@ public class ExceptionHandler implements Middleware {
         throw e;
       }
     }
+  }
+
+  private static String escapeJSON(String value) {
+    StringBuilder sb = new StringBuilder(value.length() + 16);
+    for (int i = 0; i < value.length(); i++) {
+      char c = value.charAt(i);
+      switch (c) {
+        case '"' -> sb.append("\\\"");
+        case '\\' -> sb.append("\\\\");
+        default -> {
+          if (c < 0x20) {
+            sb.append(String.format("\\u%04x", (int) c));
+          } else {
+            sb.append(c);
+          }
+        }
+      }
+    }
+    return sb.toString();
   }
 
   /**
