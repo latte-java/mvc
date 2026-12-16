@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `WebTest.buildURI` appends URL parameters to a query string already in the path. `get("/search?id=7")` with `withURLParameter("k", "v")` used to send `/search?id=7?k=v`, and now sends `/search?id=7&k=v`.
+
 ## [0.12.1] - 2026-12-05
 
 ### Fixed

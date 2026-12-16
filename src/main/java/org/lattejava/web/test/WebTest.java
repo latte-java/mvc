@@ -62,20 +62,24 @@ public class WebTest {
 
   /**
    * Builds an {@code http://localhost:<port>} URI for the path, appending any registered URL parameters as the query
-   * string.
+   * string. If the path already has a query string, it is sent unchanged and the registered parameters are appended
+   * after it.
    *
-   * @param path The path.
+   * @param path The path, optionally with a query string.
    * @return The URI.
    */
   public URI buildURI(String path) {
     StringBuilder builder = new StringBuilder("http://localhost:").append(port).append(path);
     if (!urlParameters.isEmpty()) {
-      builder.append('?')
-             .append(
-                 urlParameters.stream()
-                              .map(e -> URLEncoder.encode(e.getKey(), UTF_8) + "=" + URLEncoder.encode(e.getValue(), UTF_8))
-                              .collect(Collectors.joining("&"))
-             );
+      if (path.indexOf('?') < 0) {
+        builder.append('?');
+      } else if (!path.endsWith("?") && !path.endsWith("&")) {
+        builder.append('&');
+      }
+
+      builder.append(urlParameters.stream()
+                                  .map(e -> URLEncoder.encode(e.getKey(), UTF_8) + "=" + URLEncoder.encode(e.getValue(), UTF_8))
+                                  .collect(Collectors.joining("&")));
     }
 
     return URI.create(builder.toString());

@@ -175,6 +175,26 @@ public class WebTestTest extends BaseWebTest {
   }
 
   @Test
+  public void url_parametersAppendToExistingQuery() {
+    try (var _ = new Web().get("/echo", (req, res) -> res.getWriter().write(req.getQueryString())).start(PORT)) {
+      var string = new StringBodyAsserter();
+      new WebTest(PORT).withURLParameter("k", "v")
+                       .get("/echo?id=7")
+                       .assertBodyAs(string, s -> s.equalTo("id=7&k=v"))
+
+                       .reset()
+                       .withURLParameter("k", "v")
+                       .get("/echo?")
+                       .assertBodyAs(string, s -> s.equalTo("k=v"))
+
+                       .reset()
+                       .withURLParameter("k", "v")
+                       .get("/echo?id=7&")
+                       .assertBodyAs(string, s -> s.equalTo("id=7&k=v"));
+    }
+  }
+
+  @Test
   public void url_parametersSendKeyAndValue() {
     try (var _ = new Web().get("/echo", (req, res) -> res.getWriter().write(req.getQueryString())).start(PORT)) {
       var string = new StringBodyAsserter();
