@@ -3,7 +3,7 @@ name: test
 # Run the tests when code is pushed to `main`
 on:
   push:
-    branches: [ main ]
+    branches: [ main, robotdan/ci-test-workflow ]
 
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
