@@ -84,7 +84,7 @@ public class MiddlewareTest extends BaseWebTest {
 
       HttpResponse<String> response = send("POST", "/api/users");
       assertEquals(response.statusCode(), 405);
-      assertEquals(response.headers().firstValue("Allow").orElse(null), "GET");
+      assertEquals(response.headers().firstValue("Allow").orElse(null), "GET, HEAD");
       assertEquals(order, java.util.List.of("root", "api-mw"));
     }
   }
