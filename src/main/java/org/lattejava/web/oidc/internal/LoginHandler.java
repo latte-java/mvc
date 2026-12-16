@@ -36,7 +36,7 @@ public class LoginHandler implements Handler {
     Tools.addTransientCookie(req, res, browser.stateCookieName(), state + "." + codeVerifier);
 
     String returnTo = req.getURLParameter("return_to");
-    if (Tools.isSafeReturnTo(req, returnTo)) {
+    if (Tools.isSafeReturnTo(returnTo)) {
       Tools.addTransientCookie(req, res, browser.returnToCookieName(), returnTo);
     }
 

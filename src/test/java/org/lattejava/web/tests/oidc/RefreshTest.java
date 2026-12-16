@@ -50,7 +50,7 @@ public class RefreshTest extends BaseOIDCTest {
     assertEquals(res.headers().firstValue("Location").orElse(null), "/login");
     Cookie returnTo = getCookie(res, "oidc_return_to");
     assertNotNull(returnTo, "Expected oidc_return_to cookie");
-    assertEquals(returnTo.getValue(), BASE_URL + "/protected/page");
+    assertEquals(returnTo.getValue(), "/protected/page");
   }
 
   @Test

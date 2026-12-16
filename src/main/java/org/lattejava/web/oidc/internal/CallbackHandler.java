@@ -104,7 +104,7 @@ public class CallbackHandler implements Handler {
     Tools.clearCookie(req, res, browser.returnToCookieName());
 
     // The cookie is not proof of where the value came from, so it is checked again before it is used
-    res.sendRedirect(Tools.isSafeReturnTo(req, returnTo) ? returnTo : browser.postLoginPage());
+    res.sendRedirect(Tools.isSafeReturnTo(returnTo) ? returnTo : browser.postLoginPage());
   }
 
   private Tools.TokenEndpointResponse exchangeCode(String code, URI redirectURI, String codeVerifier)

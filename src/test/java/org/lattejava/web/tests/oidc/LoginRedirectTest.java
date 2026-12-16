@@ -191,7 +191,7 @@ public class LoginRedirectTest extends BaseOIDCTest {
 
       Cookie returnTo = getCookie(res, "oidc_return_to");
       assertNotNull(returnTo, "Expected oidc_return_to cookie");
-      assertEquals(returnTo.getValue(), BASE_URL + "/protected/foo");
+      assertEquals(returnTo.getValue(), "/protected/foo");
       assertTrue(returnTo.isHttpOnly(), "Expected HttpOnly");
       assertEquals(returnTo.getSameSite(), Cookie.SameSite.Strict);
       assertNull(returnTo.getMaxAge(), "return-to cookie should be transient");

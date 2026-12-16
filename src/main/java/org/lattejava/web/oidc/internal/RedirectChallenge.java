@@ -40,7 +40,7 @@ public class RedirectChallenge implements AuthChallenge {
     }
 
     writer.clear(req, res);
-    Tools.addTransientCookie(req, res, settings.returnToCookieName(), req.getBaseURL() + req.getPath());
+    Tools.addTransientCookie(req, res, settings.returnToCookieName(), req.getPath());
     res.sendRedirect(settings.loginPath());
   }
 

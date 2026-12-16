@@ -114,16 +114,14 @@ public class Tools {
 
   /**
    * Determines if a return-to value keeps the browser on this application. A safe value is a path that starts with a
-   * single slash, optionally preceded by this request's own base URL. Control characters and backslashes are rejected
-   * anywhere in the value because browsers drop or rewrite them when they parse a URL, which can turn a path into a
-   * URL for another host.
+   * single slash. Control characters and backslashes are rejected anywhere in the value because browsers drop or
+   * rewrite them when they parse a URL, which can turn a path into a URL for another host.
    *
-   * @param req   The request, used for the application's base URL.
    * @param value The return-to value, which may be {@code null}.
    * @return {@code true} if the browser can be redirected to the value.
    */
-  public static boolean isSafeReturnTo(HTTPRequest req, String value) {
-    if (value == null || value.isBlank()) {
+  public static boolean isSafeReturnTo(String value) {
+    if (value == null || !value.startsWith("/") || value.startsWith("//")) {
       return false;
     }
 
@@ -134,9 +132,7 @@ public class Tools {
       }
     }
 
-    String baseURL = req.getBaseURL();
-    String path = value.startsWith(baseURL) ? value.substring(baseURL.length()) : value;
-    return path.startsWith("/") && !path.startsWith("//");
+    return true;
   }
 
   /**

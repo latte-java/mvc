@@ -204,13 +204,13 @@ public class CallbackTest extends BaseOIDCTest {
 
   @Test
   public void successfulCodeExchange_ignoresReturnToCookieForAnotherHost() throws Exception {
-    // Use case: A successful code exchange whose return-to cookie names another host, or a host that only starts with
-    // this application's base URL, redirects to the default landing page instead.
+    // Use case: A successful code exchange whose return-to cookie holds anything but a path, including a full URL on
+    // this application's own origin, redirects to the default landing page instead.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.start(PORT);
 
-      for (String evil : List.of("https://evil.example/phish", "//evil.example/phish", BASE_URL + ".evil.example/phish", BASE_URL + "@evil.example/phish")) {
+      for (String evil : List.of("https://evil.example/phish", "//evil.example/phish", BASE_URL + ".evil.example/phish", BASE_URL + "/dashboard")) {
         var auth = FIXTURE.fetchAuthorizationCode(USER_EMAIL, DEFAULT_PASSWORD, BASE_URL + "/oidc/return");
 
         HttpResponse<String> res = get("/oidc/return?code=" + auth.code() + "&state=" + auth.state(),
@@ -224,8 +224,8 @@ public class CallbackTest extends BaseOIDCTest {
 
   @Test
   public void successfulCodeExchange_redirectsToReturnToCookie_whenSet() throws Exception {
-    // Use case: A successful code exchange sets the auth cookies and redirects to the URL saved in the return-to
-    // cookie, when that URL is on this application's base URL. The query string is kept.
+    // Use case: A successful code exchange sets the auth cookies and redirects to the path saved in the return-to
+    // cookie, query string included.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.start(PORT);
@@ -233,9 +233,9 @@ public class CallbackTest extends BaseOIDCTest {
       var auth = FIXTURE.fetchAuthorizationCode(USER_EMAIL, DEFAULT_PASSWORD, BASE_URL + "/oidc/return");
 
       HttpResponse<String> res = get("/oidc/return?code=" + auth.code() + "&state=" + auth.state(),
-          "oidc_state=" + auth.state() + "; oidc_return_to=" + BASE_URL + "/dashboard?tab=billing");
+          "oidc_state=" + auth.state() + "; oidc_return_to=/dashboard?tab=billing");
       assertEquals(res.statusCode(), 302);
-      assertEquals(res.headers().firstValue("Location").orElse(null), BASE_URL + "/dashboard?tab=billing");
+      assertEquals(res.headers().firstValue("Location").orElse(null), "/dashboard?tab=billing");
 
       assertAuthCookies(res);
     }
