@@ -20,17 +20,25 @@ public class BodyHandlingTest extends BaseWebTest {
 
   @Test
   public void body_bodyVerbsHaveOverload() throws Exception {
-    // Use case: Body-handler overloads register for POST, PUT, and PATCH, the verbs RFC 9110 expects to carry a body,
-    // and a POST with a body returns 200.
+    // Use case: Body-handler overloads exist for POST, PUT, and PATCH, the verbs RFC 9110 expects to carry a body, and
+    // each route hands the parsed body to its handler.
     try (var web = new Web()) {
-      BodyHandler<String> h = (_, res, _) -> res.setStatus(200);
+      BodyHandler<String> h = (req, res, body) -> {
+        res.setStatus(200);
+        res.setHeader("X-Method", req.getMethod().name());
+        res.setHeader("X-Body", body);
+      };
       web.post("/b", h, STRING_SUPPLIER);
       web.put("/c", h, STRING_SUPPLIER);
       web.patch("/e", h, STRING_SUPPLIER);
       web.start(PORT);
 
-      HttpResponse<String> response = sendWithBody("POST", "/b", "x");
-      assertEquals(response.statusCode(), 200);
+      for (var entry : List.of(List.of("POST", "/b"), List.of("PUT", "/c"), List.of("PATCH", "/e"))) {
+        HttpResponse<String> response = sendWithBody(entry.get(0), entry.get(1), "x");
+        assertEquals(response.statusCode(), 200, "Status for [" + entry.get(0) + "]");
+        assertEquals(response.headers().firstValue("X-Method").orElse(null), entry.get(0));
+        assertEquals(response.headers().firstValue("X-Body").orElse(null), "x", "Body for [" + entry.get(0) + "]");
+      }
     }
   }
 
