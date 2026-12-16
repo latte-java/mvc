@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A login through an identity provider on another site no longer fails with `invalid_state`. The state and return-to cookies were `SameSite=Strict`, and a browser does not send those on the callback when the navigation was started by the provider's login page. They are now `SameSite=Lax`. Providers on the same site as the application, including `localhost` on another port, were not affected.
 - `WebTest.buildURI` appends URL parameters to a query string already in the path. `get("/search?id=7")` with `withURLParameter("k", "v")` used to send `/search?id=7?k=v`, and now sends `/search?id=7&k=v`.
 
 ## [0.12.1] - 2026-12-05

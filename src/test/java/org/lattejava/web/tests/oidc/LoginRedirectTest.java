@@ -126,7 +126,7 @@ public class LoginRedirectTest extends BaseOIDCTest {
 
   @Test
   public void loginPath_setsStateCookie_with44HexCharsAndTransientAttributes() throws Exception {
-    // Use case: The login path sets a random hex state cookie that's HttpOnly, SameSite=Strict and lasts only for the
+    // Use case: The login path sets a random hex state cookie that's HttpOnly, SameSite=Lax and lasts only for the
     // browser session.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
@@ -141,7 +141,7 @@ public class LoginRedirectTest extends BaseOIDCTest {
       assertTrue(value.matches("[0-9a-f]+"), "State value not hex: [" + value + "]");
 
       assertTrue(state.isHttpOnly(), "Expected HttpOnly");
-      assertEquals(state.getSameSite(), Cookie.SameSite.Strict);
+      assertEquals(state.getSameSite(), Cookie.SameSite.Lax);
       assertNull(state.getMaxAge(), "state cookie should be transient");
     }
   }
@@ -149,7 +149,7 @@ public class LoginRedirectTest extends BaseOIDCTest {
   @Test
   public void unauthenticatedRequest_redirectsToLoginPath_withReturnToCookie() throws Exception {
     // Use case: An unauthenticated request to a protected page redirects to the login path and saves the original URL
-    // in a transient, HttpOnly, SameSite=Strict cookie.
+    // in a transient, HttpOnly, SameSite=Lax cookie.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.prefix("/protected", p -> {
@@ -166,7 +166,7 @@ public class LoginRedirectTest extends BaseOIDCTest {
       assertNotNull(returnTo, "Expected oidc_return_to cookie");
       assertEquals(returnTo.getValue(), BASE_URL + "/protected/foo");
       assertTrue(returnTo.isHttpOnly(), "Expected HttpOnly");
-      assertEquals(returnTo.getSameSite(), Cookie.SameSite.Strict);
+      assertEquals(returnTo.getSameSite(), Cookie.SameSite.Lax);
       assertNull(returnTo.getMaxAge(), "return-to cookie should be transient");
     }
   }
