@@ -4,6 +4,7 @@
  */
 package org.lattejava.web.tests.oidc;
 
+import module java.base;
 import module org.lattejava.http;
 import module org.lattejava.web;
 
@@ -71,6 +72,49 @@ public class SettingsTest {
   }
 
   @Test
+  public void browserSettings_customTokenCookieNames() {
+    // Use case: An app renames its token cookies to __Host- names on the builder. The default reader reads only those
+    // names, ignoring a cookie with a default name, and the default writer writes them with the attributes the prefix
+    // requires.
+    BrowserSettings settings = BrowserSettings.builder()
+                                              .accessTokenCookieName("__Host-access_token")
+                                              .idTokenCookieName("__Host-id_token")
+                                              .refreshTokenCookieName("__Host-refresh_token")
+                                              .build();
+
+    // The default reader and writer use the configured names.
+    var req = new HTTPRequest();
+    req.addCookies(new Cookie("__Host-access_token", "ACCESS"), new Cookie("__Host-refresh_token", "REFRESH"),
+        new Cookie("__Host-id_token", "ID"), new Cookie("access_token", "WRONG"));
+    Tokens read = settings.tokenReader().read(req);
+    assertEquals(read.accessToken(), "ACCESS");
+    assertEquals(read.refreshToken(), "REFRESH");
+    assertEquals(read.idToken(), "ID");
+
+    var res = new HTTPResponse();
+    settings.tokenWriter().write(req, res, new Tokens("NEW_ACCESS", "NEW_REFRESH", "NEW_ID", null));
+    Map<String, Cookie> written = new HashMap<>();
+    res.getCookies().forEach(c -> written.put(c.name, c));
+    assertEquals(written.keySet(), Set.of("__Host-access_token", "__Host-id_token", "__Host-refresh_token"));
+    written.values().forEach(c -> {
+      assertTrue(c.secure, c.name);
+      assertEquals(c.path, "/", c.name);
+      assertNull(c.domain, c.name);
+    });
+  }
+
+  @Test
+  public void browserSettings_customTransportIgnoresIdTokenCookieName() {
+    // Use case: An app supplies its own token writer, so the token cookie names are unused and an Http prefix on the
+    // id token name is not an error.
+    BrowserSettings settings = BrowserSettings.builder()
+                                              .idTokenCookieName("__Host-Http-id_token")
+                                              .tokenWriter(NO_OP_WRITER)
+                                              .build();
+    assertSame(settings.tokenWriter(), NO_OP_WRITER);
+  }
+
+  @Test
   public void browserSettings_defaultsToCookieTransport() {
     // Use case: Default browser settings read and write tokens through cookies and don't set token response headers.
     BrowserSettings settings = BrowserSettings.builder().build();
@@ -92,6 +136,26 @@ public class SettingsTest {
   }
 
   @Test
+  public void browserSettings_idTokenCookieNameRejectsHttpPrefixes() {
+    // Use case: The id token cookie is readable by scripts, so a name with a prefix that requires HttpOnly is rejected
+    // when the settings are built, in any letter case, rather than at the login callback.
+    for (String name : List.of("__Http-id_token", "__Host-Http-id_token", "__HOST-HTTP-id_token")) {
+      try {
+        BrowserSettings.builder().idTokenCookieName(name).build();
+        fail("Expected an IllegalStateException for [" + name + "]");
+      } catch (IllegalStateException e) {
+        assertTrue(e.getMessage().contains(name), e.getMessage());
+      }
+    }
+
+    // The access and refresh token cookies are HttpOnly, so they may use the Http prefixes.
+    BrowserSettings.builder()
+                   .accessTokenCookieName("__Host-Http-access_token")
+                   .refreshTokenCookieName("__Host-Http-refresh_token")
+                   .build();
+  }
+
+  @Test
   public void browserSettings_sessionDefaults() {
     // Use case: Default browser settings provide the standard session paths and cookie names and non-null forbidden and
     // unavailable handlers.
@@ -104,5 +168,14 @@ public class SettingsTest {
     assertEquals(settings.returnToCookieName(), "oidc_return_to");
     assertNotNull(settings.forbiddenHandler());
     assertNotNull(settings.unavailableHandler());
+  }
+
+  @Test
+  public void browserSettings_tokenCookieNamesRejectNull() {
+    // Use case: A null token cookie name is rejected by the builder method that received it, rather than failing later
+    // when a cookie is read or written.
+    assertThrows(NullPointerException.class, () -> BrowserSettings.builder().accessTokenCookieName(null));
+    assertThrows(NullPointerException.class, () -> BrowserSettings.builder().idTokenCookieName(null));
+    assertThrows(NullPointerException.class, () -> BrowserSettings.builder().refreshTokenCookieName(null));
   }
 }
