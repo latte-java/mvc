@@ -23,6 +23,11 @@ public class Tools {
                                                   .connectTimeout(Duration.ofSeconds(5))
                                                   .build();
 
+  /**
+   * The longest an IdP call may take before it fails, so a stalled IdP cannot hold a request open forever.
+   */
+  public static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
+
   private static final Cookies COOKIES = Cookies.newInstance();
 
   private Tools() {
@@ -110,6 +115,30 @@ public class Tools {
   }
 
   /**
+   * Determines if a return-to value keeps the browser on this application. A safe value is a path that starts with a
+   * single slash. Control characters and backslashes are rejected anywhere in the value because browsers drop or
+   * rewrite them when they parse a URL, which can turn a path into a URL for another host. A semicolon is rejected
+   * because a cookie value cannot hold one.
+   *
+   * @param value The return-to value, which may be {@code null}.
+   * @return {@code true} if the browser can be redirected to the value.
+   */
+  public static boolean isSafeReturnTo(String value) {
+    if (value == null || !value.startsWith("/") || value.startsWith("//")) {
+      return false;
+    }
+
+    for (int i = 0; i < value.length(); i++) {
+      char c = value.charAt(i);
+      if (c < 0x20 || c == 0x7F || c == '\\' || c == ';') {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  /**
    * Converts the claims of an RFC 7662 introspection response to a {@link JWT}, mapping each property to a claim. Used
    * to build the bound JWT when the access token is opaque and cannot be decoded locally.
    *
@@ -127,6 +156,7 @@ public class Tools {
 
   public static TokenEndpointResponse postToken(OIDCConfig config, Map<String, String> form) throws IOException, InterruptedException {
     HttpRequest.Builder builder = HttpRequest.newBuilder(config.tokenEndpoint())
+                                             .timeout(REQUEST_TIMEOUT)
                                              .header("Content-Type", "application/x-www-form-urlencoded");
     Map<String, String> effectiveForm = form;
     if (config.publicClient()) {
@@ -164,15 +194,20 @@ public class Tools {
    *
    * @param config       The OIDC configuration.
    * @param refreshToken The refresh token to exchange.
-   * @return The parsed {@link Tokens} on success, or {@code null} on any thrown exception, non-2xx response,
-   *     unparseable body, or a response missing {@code access_token}.
+   * @return The parsed {@link Tokens} on success, or {@code null} when the token endpoint rejects the refresh token: a
+   *     non-2xx response other than 5xx, an unparseable body, or a response missing {@code access_token}.
+   * @throws IOException if the token endpoint is unreachable: the request fails or the response is a 5xx.
    */
-  public static Tokens refresh(OIDCConfig config, String refreshToken) {
+  public static Tokens refresh(OIDCConfig config, String refreshToken) throws IOException {
     TokenEndpointResponse tokenResponse;
     try {
       tokenResponse = postToken(config, Map.of("grant_type", "refresh_token", "refresh_token", refreshToken));
     } catch (Exception e) {
-      return null;
+      throw new IOException("The token endpoint is unreachable", e);
+    }
+
+    if (tokenResponse.statusCode() >= 500) {
+      throw new IOException("The token endpoint returned [" + tokenResponse.statusCode() + "]");
     }
 
     if (tokenResponse.failed()) {

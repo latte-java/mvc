@@ -173,6 +173,24 @@ public class APIAuthenticatedTest extends BaseOIDCTest {
   }
 
   @Test
+  public void missingAccessToken_wrongMethod_returns401() throws Exception {
+    // Use case: A request with no access token and a method the protected route doesn't accept gets the
+    // authentication challenge, not a 405 that reveals the route's methods.
+    OIDC<String> apiOIDC = apiOIDC();
+    try (var web = new Web()) {
+      web.prefix("/api", p -> {
+        p.install(apiOIDC.authenticated());
+        p.get("/me", (_, res) -> res.setStatus(200));
+      });
+      web.start(PORT);
+
+      HttpResponse<String> res = send("POST", "/api/me");
+      assertEquals(res.statusCode(), 401);
+      assertFalse(res.headers().firstValue("Allow").isPresent());
+    }
+  }
+
+  @Test
   public void refreshedToken_undecodable_returns401() throws Exception {
     // Use case: A successful refresh that yields an access token that can't be verified returns 401.
     try (MockIdP mock = new MockIdP(MOCK_PORT)) {

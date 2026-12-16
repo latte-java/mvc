@@ -8,6 +8,8 @@ import module java.base;
 import module org.lattejava.http;
 import module org.lattejava.web;
 
+import org.lattejava.web.internal.JSONWriter;
+
 /**
  * A middleware that catches exceptions thrown by downstream middlewares or handlers and renders an HTTP error
  * response.
@@ -29,15 +31,16 @@ public class ExceptionHandler implements Middleware {
   /**
    * The default renderer used for any {@link HTTPException} that has no more-specific renderer. It sets the status from
    * {@link HTTPException#status()} (or {@code 500} for any other exception) and, when the exception has a message,
-   * writes a JSON body with the exception's simple class name under {@code error} and the message under
-   * {@code message}. An exception without a message produces an empty body.
+   * writes an {@code application/json} body with the exception's simple class name under {@code error} and the message
+   * under {@code message}. An exception without a message produces an empty body.
    */
   public static final ErrorRenderer DEFAULT_RENDERER = (_, res, e) -> {
     int status = (e instanceof HTTPException he) ? he.status() : 500;
     res.setStatus(status);
     String message = e.getMessage();
     if (message != null) {
-      res.getWriter().write("{\"error\":\"" + e.getClass().getSimpleName() + "\", \"message\":\"" + message.replace("\"", "\\\"") + "\"}");
+      res.setContentType("application/json");
+      res.getWriter().write("{\"error\":\"" + e.getClass().getSimpleName() + "\", \"message\":" + JSONWriter.acquire(false).stringElement(message).finishString() + "}");
     }
   };
 
