@@ -37,7 +37,7 @@ public class Authentication implements Middleware {
   public void handle(HTTPRequest req, HTTPResponse res, MiddlewareChain chain) throws Exception {
     Tokens tokens = reader.read(req);
     if (tokens.accessToken() == null) {
-      challenge.unauthenticated(req, res, writer, false);
+      challenge.unauthenticated(req, res, writer);
       return;
     }
 
@@ -50,7 +50,7 @@ public class Authentication implements Middleware {
       return;
     } else {
       if (tokens.refreshToken() == null) {
-        challenge.unauthenticated(req, res, writer, true);
+        challenge.unauthenticated(req, res, writer);
         return;
       }
 
@@ -64,13 +64,13 @@ public class Authentication implements Middleware {
       }
 
       if (refreshed == null) {
-        challenge.unauthenticated(req, res, writer, false);
+        challenge.unauthenticated(req, res, writer);
         return;
       }
 
       TokenValidator.Result refreshResult = validator.validate(refreshed.accessToken());
       if (!(refreshResult instanceof TokenValidator.Result.Valid(JWT refreshedJWT))) {
-        challenge.unauthenticated(req, res, writer, false);
+        challenge.unauthenticated(req, res, writer);
         return;
       }
 

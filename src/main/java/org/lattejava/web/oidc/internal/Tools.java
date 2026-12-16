@@ -34,9 +34,9 @@ public class Tools {
   }
 
   /**
-   * Sets the auth cookies, skipping any {@code null} token. The id and access token cookies use SameSite=Lax with
-   * {@code expirySeconds} as their max-age; the refresh token cookie uses the default SameSite=Strict with
-   * {@code refreshTokenMaxAge}. The id token cookie is not HttpOnly.
+   * Sets the auth cookies, skipping any {@code null} token. All three use SameSite=Lax, so they are sent when the user
+   * arrives by a link from another site. The id and access token cookies use {@code expirySeconds} as their max-age and
+   * the refresh token cookie uses {@code refreshTokenMaxAge}. The id token cookie is not HttpOnly.
    *
    * @param req                The current request.
    * @param res                The response.
@@ -70,6 +70,7 @@ public class Tools {
     if (refreshToken != null) {
       COOKIES.write(refreshTokenName, refreshToken)
              .maxAge(refreshTokenMaxAge)
+             .sameSite(Cookie.SameSite.Lax)
              .to(req, res);
     }
   }

@@ -28,7 +28,7 @@ public class Authorization implements Middleware {
   @Override
   public void handle(HTTPRequest req, HTTPResponse res, MiddlewareChain chain) throws Exception {
     if (!Tools.CURRENT_JWT.isBound()) {
-      challenge.unauthenticated(req, res, writer, false);
+      challenge.unauthenticated(req, res, writer);
       return;
     }
 
