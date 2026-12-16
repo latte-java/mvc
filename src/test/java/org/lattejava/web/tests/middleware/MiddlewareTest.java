@@ -244,6 +244,23 @@ public class MiddlewareTest extends BaseWebTest {
   }
 
   @Test
+  public void middleware_installOnParameterPrefix_throws() {
+    // Use case: Installing middleware on a prefix that has a path parameter throws, because such middleware would never
+    // run. Routes and per-route middleware on a parameter prefix still work.
+    try (var web = new Web()) {
+      Middleware reject = (_, res, _) -> res.setStatus(401);
+      IllegalArgumentException e = expectThrows(IllegalArgumentException.class,
+          () -> web.prefix("/orgs/{org}", org -> org.install(reject)));
+      assertTrue(e.getMessage().contains("[/orgs/{org}]"), e.getMessage());
+
+      expectThrows(IllegalArgumentException.class,
+          () -> web.prefix("/orgs/{org}", org -> org.prefix("/members", members -> members.install(reject))));
+
+      web.prefix("/orgs/{org}", org -> org.get("/members", (_, res) -> res.setStatus(200), reject));
+    }
+  }
+
+  @Test
   public void middleware_installedGlobal_runsForAllRoutes() throws Exception {
     // Use case: Middleware installed at the root runs ahead of the handler on every route.
     try (var web = new Web()) {
