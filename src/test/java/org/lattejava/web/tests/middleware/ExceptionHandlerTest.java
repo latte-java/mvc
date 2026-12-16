@@ -18,6 +18,8 @@ public class ExceptionHandlerTest extends BaseWebTest {
 
   @Test
   public void defaultRenderer_rendersHTTPExceptionStatusAndMessage() throws Exception {
+    // Use case: The default renderer turns an HTTPException into its status and a JSON body naming the exception class
+    // and message.
     try (var web = new Web()) {
       web.install(new ExceptionHandler());
       web.get("/bad", (_, _) -> {
@@ -33,6 +35,8 @@ public class ExceptionHandlerTest extends BaseWebTest {
 
   @Test
   public void defaultRenderer_usesCarriedStatusForSubtypes() throws Exception {
+    // Use case: The default renderer takes the status from an HTTPException subtype and names that subtype in the JSON
+    // body.
     try (var web = new Web()) {
       web.install(new ExceptionHandler());
       web.get("/forbidden", (_, _) -> {
@@ -48,6 +52,7 @@ public class ExceptionHandlerTest extends BaseWebTest {
 
   @Test
   public void customDefaultRenderer_rendersAllHTTPExceptions() throws Exception {
+    // Use case: A custom default renderer passed to the constructor renders every HTTPException.
     ErrorRenderer json = (_, res, e) -> {
       int status = ((HTTPException) e).status();
       res.setStatus(status);
@@ -70,6 +75,8 @@ public class ExceptionHandlerTest extends BaseWebTest {
 
   @Test
   public void perTypeRenderer_overridesDefaultForThatType() throws Exception {
+    // Use case: A per-type renderer handles its own exception type, and other exceptions still fall through to the
+    // default renderer.
     ErrorRenderer fieldErrors = (_, res, _) -> {
       res.setStatus(422);
       res.getWriter().write("field errors");
@@ -85,6 +92,7 @@ public class ExceptionHandlerTest extends BaseWebTest {
       });
       web.start(PORT);
 
+      // The registered type renders through its own renderer.
       HttpResponse<String> validate = send("GET", "/validate");
       assertEquals(validate.statusCode(), 422);
       assertEquals(validate.body(), "field errors");
@@ -98,7 +106,7 @@ public class ExceptionHandlerTest extends BaseWebTest {
 
   @Test
   public void perTypeRenderer_handlesForeignExceptionWithStatus() throws Exception {
-    // A non-HTTPException can be mapped by registering a renderer that sets the status itself.
+    // Use case: A per-type renderer can map a non-HTTPException to a status it sets itself.
     ErrorRenderer badRequest = (_, res, _) -> res.setStatus(400);
 
     try (var web = new Web()) {
@@ -115,6 +123,7 @@ public class ExceptionHandlerTest extends BaseWebTest {
 
   @Test
   public void perTypeRenderer_mostSpecificMappingWins() throws Exception {
+    // Use case: When renderers match both an exception and its superclass, the most specific renderer wins.
     ErrorRenderer runtime = (_, res, _) -> res.setStatus(500);
     ErrorRenderer iae = (_, res, _) -> res.setStatus(400);
 
@@ -136,6 +145,7 @@ public class ExceptionHandlerTest extends BaseWebTest {
 
   @Test
   public void perTypeRenderer_walksUpHierarchy() throws Exception {
+    // Use case: An exception with no renderer of its own uses the renderer registered for its superclass.
     ErrorRenderer runtime = (_, res, _) -> res.setStatus(500);
 
     try (var web = new Web()) {
@@ -152,6 +162,7 @@ public class ExceptionHandlerTest extends BaseWebTest {
 
   @Test
   public void unmappedForeignException_propagates() throws Exception {
+    // Use case: A non-HTTPException with no matching renderer propagates and the server's default handling returns 500.
     try (var web = new Web()) {
       web.install(new ExceptionHandler(Map.of(IllegalStateException.class, (_, res, _) -> res.setStatus(400))));
       web.get("/unmapped", (_, _) -> {
@@ -167,6 +178,7 @@ public class ExceptionHandlerTest extends BaseWebTest {
 
   @Test
   public void noExceptionPassesThrough() throws Exception {
+    // Use case: A handler that completes normally returns its own response unchanged.
     try (var web = new Web()) {
       web.install(new ExceptionHandler());
       web.get("/ok", (_, res) -> res.setStatus(200));
@@ -179,7 +191,7 @@ public class ExceptionHandlerTest extends BaseWebTest {
 
   @Test
   public void subclassCanOverrideResolveRenderer() throws Exception {
-    // A subclass overrides resolveRenderer() to compute the renderer dynamically.
+    // Use case: A subclass can override resolveRenderer() to choose renderers dynamically without registering any.
     var middleware = new ExceptionHandler(Map.of()) {
       @Override
       protected ErrorRenderer resolveRenderer(Class<?> type) {

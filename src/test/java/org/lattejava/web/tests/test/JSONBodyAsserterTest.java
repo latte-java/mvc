@@ -18,6 +18,7 @@ import static org.testng.Assert.*;
 public class JSONBodyAsserterTest {
   @Test
   public void equalToObject_failsOnDifferentValue() {
+    // Use case: equalTo(Object) fails when a Map has a different value than the body.
     var asserter = asserterFor("""
         { "name": "Jane" }
         """);
@@ -28,6 +29,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalToObject_listMatchesArrayInAnyOrder() {
+    // Use case: A Java List matches a JSON array with the same elements in any order and fails when an element differs.
     var asserter = asserterFor("""
         [1, 2, 3]
         """);
@@ -42,6 +44,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalToObject_annotated() {
+    // Use case: equalTo with a @JSON record's fromJSON passes for an equal record and fails when a field differs.
     var asserter = asserterFor("""
         {"name": "John", "age": 42}
         """);
@@ -53,6 +56,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalToObject_listOfPOJOsOrderInsensitive() {
+    // Use case: A List of POJOs matches a JSON array of objects even when the list is in a different order.
     var asserter = asserterFor("""
         [
           { "city": "Boulder", "zip": "80301" },
@@ -68,6 +72,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalToObject_mapMatchesObject() {
+    // Use case: A Map matches a JSON object regardless of key order.
     var asserter = asserterFor("""
         { "name": "Jane", "age": 33 }
         """);
@@ -78,6 +83,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalToObject_nestedMapAndListReorderedKeys() {
+    // Use case: A tree of nested Maps and a List matches the body even when the inner maps use a different key order.
     var asserter = asserterFor("""
         {
           "user": {
@@ -104,6 +110,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalToObject_nestedPOJO() {
+    // Use case: A POJO with a nested POJO matches a body whose keys are in a different order than the declared fields.
     var asserter = asserterFor("""
         {
           "address": { "city": "Boulder", "zip": "80301" },
@@ -112,12 +119,13 @@ public class JSONBodyAsserterTest {
         }
         """);
 
-    // Order of POJO fields is irrelevant — JSON object equality ignores key order.
+    // JSON object equality ignores key order, so POJO field order is irrelevant.
     asserter.equalTo(new POJOUser("Jane", 33, new POJOAddress("Boulder", "80301")));
   }
 
   @Test
   public void equalToObject_nestedRecord() {
+    // Use case: A record containing another record matches a body whose nested object has reordered keys.
     var asserter = asserterFor("""
         {
           "name": "Jane",
@@ -131,6 +139,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalToObject_nullForJSONNull() {
+    // Use case: A Java null passed to equalTo(Object) matches a JSON null body.
     var asserter = asserterFor("null");
     // Cast to Object so this routes to equalTo(Object), not the String overload (which would treat null as a JSON
     // document literal).
@@ -139,6 +148,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalToObject_pojoFailsForDifferentValues() {
+    // Use case: equalTo fails when the POJO's values differ from the body.
     var asserter = asserterFor("""
         { "city": "Boulder", "zip": "80301" }
         """);
@@ -149,6 +159,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalToObject_pojoMatchesJSONIgnoringKeyOrder() {
+    // Use case: A POJO matches a body whose keys are in a different order than its declared fields.
     var asserter = asserterFor("""
         { "zip": "80301", "city": "Boulder" }
         """);
@@ -159,6 +170,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalToObject_primitiveMatchesScalar() {
+    // Use case: Java numbers, strings and booleans passed to equalTo(Object) match the equivalent bare JSON scalars.
     asserterFor("42").equalTo(42);
     // Cast steers the call to equalTo(Object); without it the String overload tries to parse "hello" as raw JSON.
     asserterFor("\"hello\"").equalTo((Object) "hello");
@@ -167,6 +179,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalToObject_recordFailsForDifferentValues() {
+    // Use case: equalTo fails when the record's values differ from the body.
     var asserter = asserterFor("""
         { "city": "Boulder", "zip": "80301" }
         """);
@@ -177,7 +190,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalToObject_recordIgnoresJSONKeyOrder() {
-    // Record components are (city, zip); JSON puts them in the opposite order.
+    // Use case: A record matches a body whose keys are in a different order than its components.
     var asserter = asserterFor("""
         { "zip": "80301", "city": "Boulder" }
         """);
@@ -187,6 +200,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalToObject_recordMatchesJSON() {
+    // Use case: A flat record matches a body with the same keys and values.
     var asserter = asserterFor("""
         { "city": "Boulder", "zip": "80301" }
         """);
@@ -196,6 +210,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalToObject_recordWithListOfRecordsOrderInsensitive() {
+    // Use case: A record's List of records matches the body's array even when the list is in a different order.
     var asserter = asserterFor("""
         {
           "id": "ord-1",
@@ -212,6 +227,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalToObject_recordWithReorderedNestedFields() {
+    // Use case: A record matches a body whose top-level and nested keys are ordered differently than its components.
     var asserter = asserterFor("""
         {
           "address": { "zip": "80301", "city": "Boulder" },
@@ -225,6 +241,8 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalTo_arrayDuplicatesUseMultisetSemantics() {
+    // Use case: Arrays with duplicates compare as multisets: any ordering of the same elements matches, and a same-size
+    // array with different counts fails.
     var asserter = asserterFor("""
         { "values": [1, 1, 2] }
         """);
@@ -245,6 +263,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalTo_arrayOrderIgnored() {
+    // Use case: By default an array matches in any order, and an array with a different element fails.
     var asserter = asserterFor("""
         { "tags": ["a", "b", "c"] }
         """);
@@ -267,6 +286,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalTo_arraySizeMismatchFails() {
+    // Use case: equalTo fails when the expected array is shorter than the body's array.
     var asserter = asserterFor("""
         { "values": [1, 2, 3] }
         """);
@@ -278,6 +298,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalTo_deeplyNestedReorderedKeys() {
+    // Use case: Expected JSON with keys reordered at every level, including inside array objects, matches the body.
     var asserter = asserterFor("""
         {
           "user": {
@@ -313,6 +334,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalTo_differentValueFails() {
+    // Use case: equalTo fails with a message showing the expected JSON when one value differs.
     var asserter = asserterFor("""
         { "name": "Jane" }
         """);
@@ -324,6 +346,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalTo_extraKeyFails() {
+    // Use case: equalTo fails when the body has a key the expected JSON lacks.
     var asserter = asserterFor("""
         { "a": 1, "b": 2 }
         """);
@@ -335,6 +358,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalTo_ignoresKeyOrder() {
+    // Use case: Expected JSON with the same keys in a different order matches the body.
     var asserter = asserterFor("""
         { "a": 1, "b": 2, "c": 3 }
         """);
@@ -346,6 +370,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalTo_ignoresWhitespace() {
+    // Use case: Pretty-printed expected JSON matches a compact body.
     var asserter = asserterFor("""
         {"a":1,"b":[1,2,3]}
         """);
@@ -360,6 +385,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalTo_invalidActualJSONFails() {
+    // Use case: equalTo fails with a parse error naming the body when the response isn't valid JSON.
     var asserter = new JSONBodyAsserter();
     asserter.body("{ this is not json".getBytes(StandardCharsets.UTF_8));
 
@@ -368,6 +394,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalTo_invalidExpectedJSONFails() {
+    // Use case: equalTo fails with a parse error naming the expected value when it isn't valid JSON.
     var asserter = asserterFor("{}");
 
     expectAssertionError(() -> asserter.equalTo("not json"), "Could not parse [expected] as JSON");
@@ -375,6 +402,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalTo_nestedArraysReorderedAtEveryLevel() {
+    // Use case: Unordered array comparison applies at every level, so reordered outer and inner arrays still match.
     var asserter = asserterFor("""
         {
           "groups": [
@@ -397,6 +425,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalTo_nullBodyFails() {
+    // Use case: equalTo fails with a null body message when the asserter is bound to a null body.
     var asserter = new JSONBodyAsserter();
     asserter.body(null);
 
@@ -405,6 +434,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void equalTo_numericTypesAreCompared() {
+    // Use case: An integer in the body matches an equal integer and fails against an equal float.
     var asserter = asserterFor("""
         { "n": 1 }
         """);
@@ -421,6 +451,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void hasElement_arrayIndex() {
+    // Use case: A pointer finds array elements by index, and an out-of-range index fails naming the pointer.
     var asserter = asserterFor("""
         { "items": ["red", "green", "blue"] }
         """);
@@ -434,6 +465,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void hasElement_nestedPointer() {
+    // Use case: Pointers walk through nested objects and arrays, and the calls chain.
     var asserter = asserterFor("""
         {
           "user": {
@@ -453,6 +485,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void hasElement_nullValueIsPresent() {
+    // Use case: A key whose value is JSON null counts as a present element.
     var asserter = asserterFor("""
         { "deleted": null }
         """);
@@ -462,7 +495,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void hasElement_pointerEscapes() {
-    // ~ is encoded as ~0 and / is encoded as ~1 per RFC 6901.
+    // Use case: Pointers with RFC 6901 escapes find keys that contain tilde and slash characters.
     var asserter = asserterFor("""
         {
           "weird~name": 1,
@@ -476,6 +509,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void hasElement_simplePointer() {
+    // Use case: Single-segment pointers find top-level keys, and the calls chain.
     var asserter = asserterFor("""
         { "name": "Jane", "age": 33 }
         """);
@@ -486,6 +520,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void hasElement_throwsForMissingPath() {
+    // Use case: hasElement fails with a message naming the pointer when the key is absent.
     var asserter = asserterFor("""
         { "name": "Jane" }
         """);
@@ -496,6 +531,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void hasNoElement_succeedsForMissingPath() {
+    // Use case: hasNoElement passes for an absent key and for a pointer that descends below a string value.
     var asserter = asserterFor("""
         { "name": "Jane" }
         """);
@@ -506,6 +542,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void hasNoElement_throwsForExistingPath() {
+    // Use case: hasNoElement fails with a message naming the pointer when the key exists.
     var asserter = asserterFor("""
         { "name": "Jane" }
         """);
@@ -516,6 +553,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void hasValueObject_booleanMatches() {
+    // Use case: hasValue with a Java boolean passes for the matching value and fails for the other, naming the pointer.
     var asserter = asserterFor("""
         { "active": true }
         """);
@@ -528,6 +566,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void hasValueObject_chainsAcrossPointers() {
+    // Use case: Typed hasValue calls chain across pointers into nested objects and array elements.
     var asserter = asserterFor("""
         {
           "user": {
@@ -547,6 +586,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void hasValueObject_doubleMatches() {
+    // Use case: hasValue with a Java double matches an equal JSON decimal number.
     var asserter = asserterFor("""
         { "price": 9.99 }
         """);
@@ -556,6 +596,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void hasValueObject_intMatches() {
+    // Use case: hasValue with an int passes for an equal JSON number and fails for a different one, naming the pointer.
     var asserter = asserterFor("""
         { "age": 33 }
         """);
@@ -568,6 +609,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void hasValueObject_nullMatchesExplicitNull() {
+    // Use case: A null passed to the Object overload of hasValue matches an explicit JSON null.
     var asserter = asserterFor("""
         { "deleted": null }
         """);
@@ -578,6 +620,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void hasValueObject_nullMatchesMissingPointer() {
+    // Use case: The Object overload of hasValue treats an absent key as null, so null passes and a string fails.
     var asserter = asserterFor("""
         { "name": "Jane" }
         """);
@@ -590,7 +633,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void hasValueObject_strictTypedComparison() {
-    // The Object overload compares JSON types strictly so number-vs-string mismatches are surfaced.
+    // Use case: The Object overload of hasValue compares JSON types strictly, so a string fails against a number.
     var asserter = asserterFor("""
         { "age": 33 }
         """);
@@ -601,7 +644,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void hasValueObject_stringRoutesToStringOverload() {
-    // String literals stay on the existing String overload (more specific). This documents the dispatch.
+    // Use case: A String argument dispatches to the String overload of hasValue, which matches a number by text.
     var asserter = asserterFor("""
         { "age": 33 }
         """);
@@ -611,6 +654,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void hasValue_booleanAsText() {
+    // Use case: The String overload of hasValue matches a JSON boolean by its text form and fails for the other value.
     var asserter = asserterFor("""
         { "active": true }
         """);
@@ -623,6 +667,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void hasValue_chainsAcrossPointers() {
+    // Use case: String hasValue calls chain across pointers into nested objects and arrays, matching numbers by text.
     var asserter = asserterFor("""
         {
           "user": {
@@ -642,6 +687,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void hasValue_missingPointerActsAsNull() {
+    // Use case: The String overload of hasValue treats an absent key as null, so null passes and a string fails.
     var asserter = asserterFor("""
         { "name": "Jane" }
         """);
@@ -654,6 +700,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void hasValue_nullJSONValueIsNull() {
+    // Use case: A null passed to the String overload of hasValue matches an explicit JSON null.
     var asserter = asserterFor("""
         { "deleted": null }
         """);
@@ -663,6 +710,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void hasValue_numberAsText() {
+    // Use case: The String overload of hasValue matches a JSON number by its text form.
     var asserter = asserterFor("""
         { "age": 33 }
         """);
@@ -672,6 +720,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void hasValue_stringExactMatch() {
+    // Use case: hasValue passes for the exact string at the pointer and fails for a different one, naming the pointer.
     var asserter = asserterFor("""
         { "name": "Jane" }
         """);
@@ -684,6 +733,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void rebody_clearsCachedTree() {
+    // Use case: After body() is called again on a reused asserter, pointers resolve against the new payload only.
     var asserter = asserterFor("""
         { "first": 1 }
         """);
@@ -699,6 +749,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void unorderedArrays_constructorFalseEnforcesPositional() {
+    // Use case: An asserter constructed with unordered arrays off compares by position, so a reversed array fails.
     var asserter = new JSONBodyAsserter(false);
     asserter.body("""
         { "tags": ["a", "b", "c"] }
@@ -717,12 +768,14 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void unorderedArrays_defaultIsTrue() {
+    // Use case: The no-arg constructor treats arrays as unordered.
     var asserter = new JSONBodyAsserter();
     assertTrue(asserter.unorderedArrays(), "Default should treat arrays as unordered multisets");
   }
 
   @Test
   public void unorderedArrays_positionalAppliesToHasValue() {
+    // Use case: Positional mode also applies to hasValue, so a reversed List fails against the array at the pointer.
     var asserter = new JSONBodyAsserter(false);
     asserter.body("""
         { "tags": ["a", "b", "c"] }
@@ -737,6 +790,7 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void unorderedArrays_positionalRecursesIntoNestedArrays() {
+    // Use case: Positional mode applies to arrays nested inside arrays, so reordering one inner array fails.
     var asserter = new JSONBodyAsserter(false);
     asserter.body("""
         { "matrix": [[1, 2], [3, 4]] }
@@ -755,6 +809,8 @@ public class JSONBodyAsserterTest {
 
   @Test
   public void unorderedArrays_settable() {
+    // Use case: Toggling unordered arrays on a live asserter switches between multiset and positional comparison, and
+    // the getter reflects each change.
     var asserter = asserterFor("""
         { "tags": ["a", "b", "c"] }
         """);

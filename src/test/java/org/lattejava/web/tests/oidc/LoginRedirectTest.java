@@ -16,6 +16,7 @@ import static org.testng.Assert.*;
 public class LoginRedirectTest extends BaseOIDCTest {
   @Test
   public void authorizeURL_codeChallenge_matchesSHA256OfState() throws Exception {
+    // Use case: The login redirect's PKCE code challenge is the base64url SHA-256 digest of the state cookie value.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.start(PORT);
@@ -29,6 +30,7 @@ public class LoginRedirectTest extends BaseOIDCTest {
       String challenge = params.get("code_challenge");
       assertNotNull(challenge);
 
+      // Recompute the expected challenge from the state cookie.
       byte[] digest = MessageDigest.getInstance("SHA-256").digest(state.getValue().getBytes(StandardCharsets.UTF_8));
       String expected = Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
       assertEquals(challenge, expected);
@@ -37,6 +39,7 @@ public class LoginRedirectTest extends BaseOIDCTest {
 
   @Test
   public void loginPath_appendsIdpHintToAuthorizeURL_whenProvided() throws Exception {
+    // Use case: An IdP hint passed to the login path is forwarded on the authorize URL.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.start(PORT);
@@ -52,6 +55,7 @@ public class LoginRedirectTest extends BaseOIDCTest {
 
   @Test
   public void loginPath_doesNotSetReturnToCookie_forAbsoluteURL() throws Exception {
+    // Use case: An absolute return-to URL is ignored and no return-to cookie is set, which prevents an open redirect.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.start(PORT);
@@ -65,6 +69,8 @@ public class LoginRedirectTest extends BaseOIDCTest {
 
   @Test
   public void loginPath_doesNotSetReturnToCookie_forProtocolRelativeURL() throws Exception {
+    // Use case: A protocol-relative return-to URL is ignored and no return-to cookie is set, which prevents an open
+    // redirect.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.start(PORT);
@@ -78,6 +84,8 @@ public class LoginRedirectTest extends BaseOIDCTest {
 
   @Test
   public void loginPath_redirectsToAuthorizeURL_withRequiredParams() throws Exception {
+    // Use case: The login path redirects to the IdP's authorize endpoint with every required authorization code and
+    // PKCE parameter.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.start(PORT);
@@ -103,6 +111,7 @@ public class LoginRedirectTest extends BaseOIDCTest {
 
   @Test
   public void loginPath_setsReturnToCookie_forSafeRelativePath() throws Exception {
+    // Use case: A relative return-to path is saved in the return-to cookie.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.start(PORT);
@@ -117,6 +126,8 @@ public class LoginRedirectTest extends BaseOIDCTest {
 
   @Test
   public void loginPath_setsStateCookie_with44HexCharsAndTransientAttributes() throws Exception {
+    // Use case: The login path sets a random hex state cookie that's HttpOnly, SameSite=Strict and lasts only for the
+    // browser session.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.start(PORT);
@@ -137,6 +148,8 @@ public class LoginRedirectTest extends BaseOIDCTest {
 
   @Test
   public void unauthenticatedRequest_redirectsToLoginPath_withReturnToCookie() throws Exception {
+    // Use case: An unauthenticated request to a protected page redirects to the login path and saves the original URL
+    // in a transient, HttpOnly, SameSite=Strict cookie.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.prefix("/protected", p -> {

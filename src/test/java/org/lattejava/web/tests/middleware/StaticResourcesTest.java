@@ -29,6 +29,7 @@ public class StaticResourcesTest extends BaseWebTest {
 
   @Test
   public void baseDir_afterStart_throws() {
+    // Use case: Calling baseDir after the server starts throws IllegalStateException.
     try (var web = new Web()) {
       web.get("/x", (_, res) -> res.setStatus(200));
       web.start(PORT);
@@ -43,17 +44,20 @@ public class StaticResourcesTest extends BaseWebTest {
 
   @Test(expectedExceptions = IllegalArgumentException.class)
   public void constructor_rejectsPrefixWithTrailingSlash() {
+    // Use case: A URL prefix ending in a slash throws IllegalArgumentException.
     new StaticResources("/assets/");
   }
 
   @Test(expectedExceptions = IllegalArgumentException.class)
   public void constructor_rejectsPrefixWithoutLeadingSlash() {
+    // Use case: A URL prefix without a leading slash throws IllegalArgumentException.
     new StaticResources("assets");
   }
 
   @Test
   public void doesNotMatchPrefixWithoutSlashBoundary() throws Exception {
-    // Request /assetsX should NOT be treated as under /assets
+    // Use case: The prefix matches only at a slash boundary, so a path that merely starts with it falls through to its
+    // route.
     try (var web = new Web()) {
       web.baseDir(PROJECT_DIR).files("/assets");
       web.get("/assetsX", (_, res) -> res.setStatus(203));
@@ -66,7 +70,7 @@ public class StaticResourcesTest extends BaseWebTest {
 
   @Test
   public void explicitSubdirectoryMapping() throws Exception {
-    // URL prefix /public maps to subdirectory "assets" (different names)
+    // Use case: A URL prefix mapped to a differently named subdirectory serves files from that subdirectory.
     try (var web = new Web()) {
       web.baseDir(PROJECT_DIR).files("/public", "assets").start(PORT);
 
@@ -81,6 +85,7 @@ public class StaticResourcesTest extends BaseWebTest {
 
   @Test
   public void fallsThrough_forPathsOutsidePrefix() throws Exception {
+    // Use case: A request outside the prefix passes down the chain to its route.
     try (var web = new Web()) {
       web.baseDir(PROJECT_DIR).files("/assets");
       web.get("/api/foo", (_, res) -> res.setStatus(201));
@@ -93,6 +98,7 @@ public class StaticResourcesTest extends BaseWebTest {
 
   @Test
   public void filter_canBlockRequest() throws Exception {
+    // Use case: A filter decides which files are served, and a request it blocks falls through to the route.
     try (var web = new Web()) {
       web.baseDir(PROJECT_DIR);
       web.install(new StaticResources("/assets", "assets", Duration.ofDays(7),
@@ -114,6 +120,7 @@ public class StaticResourcesTest extends BaseWebTest {
 
   @Test
   public void head_returnsHeadersWithoutBody() throws Exception {
+    // Use case: A HEAD for a static file returns the same headers as a GET and an empty body.
     try (var web = new Web()) {
       web.baseDir(PROJECT_DIR).files("/assets").start(PORT);
 
@@ -128,7 +135,8 @@ public class StaticResourcesTest extends BaseWebTest {
 
   @Test
   public void preventsPathTraversal() throws Exception {
-    // The repository's LICENSE is four directories above the project's base directory, so it exists but is outside
+    // Use case: A request that climbs out of the base directory with dot segments returns 404, even when the target
+    // file exists.
     Path license = PROJECT_DIR.resolve("../../../../LICENSE");
     assertTrue(Files.exists(license), "Test assumes the repository LICENSE exists at [" + license + "]");
     try (var web = new Web()) {
@@ -143,9 +151,11 @@ public class StaticResourcesTest extends BaseWebTest {
 
   @Test
   public void returns304_onIfModifiedSinceAtOrAfterMtime() throws Exception {
+    // Use case: Revalidating with If-Modified-Since equal to the file's Last-Modified returns 304 with an empty body.
     try (var web = new Web()) {
       web.baseDir(PROJECT_DIR).files("/assets").start(PORT);
 
+      // The first request returns the file and its Last-Modified.
       Instant start = Instant.now().truncatedTo(ChronoUnit.SECONDS);
       HttpResponse<String> first = send("GET", "/assets/app.css");
       Instant end = Instant.now().truncatedTo(ChronoUnit.SECONDS);
@@ -162,6 +172,7 @@ public class StaticResourcesTest extends BaseWebTest {
 
   @Test
   public void returns404_forMissingFile() throws Exception {
+    // Use case: A request under the prefix for a missing file returns 404.
     try (var web = new Web()) {
       web.baseDir(PROJECT_DIR).files("/assets").start(PORT);
 
@@ -172,6 +183,7 @@ public class StaticResourcesTest extends BaseWebTest {
 
   @Test
   public void serves200_onIfModifiedSinceBeforeMtime() throws Exception {
+    // Use case: An If-Modified-Since older than the file's modification time returns the full file with 200.
     try (var web = new Web()) {
       web.baseDir(PROJECT_DIR).files("/assets").start(PORT);
 
@@ -188,6 +200,7 @@ public class StaticResourcesTest extends BaseWebTest {
 
   @Test
   public void servesNestedFile() throws Exception {
+    // Use case: A file in a subdirectory under the prefix is served with its content and the static resource headers.
     try (var web = new Web()) {
       web.baseDir(PROJECT_DIR).files("/assets").start(PORT);
 
@@ -202,6 +215,8 @@ public class StaticResourcesTest extends BaseWebTest {
 
   @Test
   public void serves_fileUnderPrefix() throws Exception {
+    // Use case: A file under the prefix is served from the matching directory with its content and the static resource
+    // headers.
     try (var web = new Web()) {
       web.baseDir(PROJECT_DIR).files("/assets").start(PORT);
 

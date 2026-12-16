@@ -15,6 +15,8 @@ public class LifecycleTest extends BaseWebTest {
 
   @Test
   public void childPrefix_afterParentStart_throws() {
+    // Use case: A child captured from prefix() shares the parent's started state, so registering a route on it after
+    // start throws IllegalStateException.
     try (var web = new Web()) {
       var captured = new Web[1];
       web.prefix("/api", r -> captured[0] = r)
@@ -31,12 +33,14 @@ public class LifecycleTest extends BaseWebTest {
 
   @Test
   public void close_beforeStart_isSafe() {
+    // Use case: close() on a Web whose server was never started returns without throwing.
     var web = new Web();
-    web.close();  // Should not throw — server was never started
+    web.close();  // Should not throw because the server was never started
   }
 
   @Test
   public void close_calledTwice_isIdempotent() {
+    // Use case: A second close() on a started Web is a no-op and does not throw.
     var web = new Web().get("/test", (_, res) -> res.setStatus(200))
                        .start(PORT);
     web.close();
@@ -45,6 +49,7 @@ public class LifecycleTest extends BaseWebTest {
 
   @Test
   public void close_withShutdownTasks() {
+    // Use case: A task registered with addShutdownTask() runs when the started Web is closed.
     AtomicBoolean shutdown = new AtomicBoolean(false);
     var web = new Web().addShutdownTask(() -> shutdown.set(true))
                        .start(PORT);
@@ -54,6 +59,7 @@ public class LifecycleTest extends BaseWebTest {
 
   @Test
   public void prefix_afterStart_throws() {
+    // Use case: Adding a prefix group after start() throws IllegalStateException.
     try (var web = new Web().start(PORT)) {
       try {
         web.prefix("/api", r -> r.get("/users", (_, res) -> res.setStatus(200)));
@@ -66,8 +72,10 @@ public class LifecycleTest extends BaseWebTest {
 
   @Test
   public void route_afterStart_throws() {
+    // Use case: Both the verb shortcuts and route() throw IllegalStateException after start().
     try (var web = new Web().get("/before", (_, res) -> res.setStatus(200))
                             .start(PORT)) {
+      // The verb shortcut is locked.
       try {
         web.get("/after", (_, res) -> res.setStatus(200));
         fail("Expected IllegalStateException");
@@ -75,6 +83,7 @@ public class LifecycleTest extends BaseWebTest {
         // expected
       }
 
+      // The generic route() is locked too.
       try {
         web.route(List.of("GET"), "/another", (_, res) -> res.setStatus(200));
         fail("Expected IllegalStateException");
@@ -86,6 +95,7 @@ public class LifecycleTest extends BaseWebTest {
 
   @Test
   public void start_calledAfterStart_throws() {
+    // Use case: The no-argument start() throws IllegalStateException on a Web already started with a port.
     try (var web = new Web().start(PORT)) {
       assertThrows(IllegalStateException.class, web::start);
     }
@@ -93,6 +103,7 @@ public class LifecycleTest extends BaseWebTest {
 
   @Test
   public void start_calledTwice_throws() {
+    // Use case: Starting a Web that's already running throws IllegalStateException.
     try (var web = new Web().start(PORT)) {
       try {
         web.start(PORT);
@@ -105,6 +116,7 @@ public class LifecycleTest extends BaseWebTest {
 
   @Test
   public void start_noListeners_throws() {
+    // Use case: The no-argument start() on a Web with no listener configured throws IllegalStateException.
     try (var web = new Web()) {
       assertThrows(IllegalStateException.class, web::start);
     }
@@ -112,14 +124,15 @@ public class LifecycleTest extends BaseWebTest {
 
   @Test
   public void start_portInUse_throwsAndLeavesWebRegisterable() {
-    // HTTPServer.start() throws IllegalStateException when the port is in use. Web.start()
-    // propagates the exception and does NOT set the started flag, so the caller can register
-    // more routes and retry start() with a different port.
+    // Use case: When the port is in use, start() throws IllegalStateException and leaves the Web unstarted, so routes
+    // can still be registered.
     try (var blocker = new Web()) {
+      // Occupy the port with another server.
       blocker.get("/b", (_, res) -> res.setStatus(200));
       blocker.start(PORT);
 
       try (var web = new Web().get("/a", (_, res) -> res.setStatus(200))) {
+        // Starting on the occupied port fails.
         try {
           web.start(PORT);
           fail("Expected IllegalStateException — port should be in use");
@@ -135,6 +148,7 @@ public class LifecycleTest extends BaseWebTest {
 
   @Test
   public void start_withConfiguration() throws Exception {
+    // Use case: Settings applied through the with methods reach the server started by the no-argument start().
     try (var _ = new Web().withListener(new HTTPListenerConfiguration(PORT))
                           .withSendDateHeader(false)
                           .get("/ok", (_, res) -> res.setStatus(200))
@@ -147,6 +161,7 @@ public class LifecycleTest extends BaseWebTest {
 
   @Test
   public void start_withConfiguration_baseDirFromConfiguration() throws Exception {
+    // Use case: A base directory set with withBaseDir() is used to serve static files after the no-argument start().
     try (var _ = new Web().withListener(new HTTPListenerConfiguration(PORT))
                           .withBaseDir(Path.of("src/test/projects/static-resources"))
                           .files("/assets")
@@ -157,6 +172,7 @@ public class LifecycleTest extends BaseWebTest {
 
   @Test
   public void start_withConfiguration_baseDirFromWeb() throws Exception {
+    // Use case: A later baseDir() call overrides withBaseDir(), so static files come from the later directory.
     try (var _ = new Web().withListener(new HTTPListenerConfiguration(PORT))
                           .withBaseDir(Path.of("nowhere"))
                           .baseDir(Path.of("src/test/projects/static-resources"))
@@ -168,6 +184,7 @@ public class LifecycleTest extends BaseWebTest {
 
   @Test
   public void start_withConfiguration_child_throws() {
+    // Use case: Both start() forms throw IllegalStateException on a prefix child because only the root can start.
     try (var web = new Web()) {
       web.prefix("/api", r -> {
         assertThrows(IllegalStateException.class, r::start);

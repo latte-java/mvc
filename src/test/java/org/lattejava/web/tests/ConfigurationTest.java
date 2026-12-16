@@ -23,12 +23,15 @@ public class ConfigurationTest {
 
   @Test
   public void constructorWithFileAndRequiredSettings() {
+    // Use case: A required setting present in a properties file passes the constructor's check and get() returns it.
     var config = new Configuration(List.of("config-test.required.in-file"), APP);
     assertEquals(config.get("config-test.required.in-file"), "ok");
   }
 
   @Test
   public void constructorWithRequiredSettingsErrorMessageListsMissing() {
+    // Use case: When several required settings are missing from every source, the IllegalStateException message names
+    // each missing key.
     try {
       new Configuration(List.of("config-test.required.absent.one", "config-test.required.absent.two"));
       fail("Expected IllegalStateException");
@@ -40,6 +43,7 @@ public class ConfigurationTest {
 
   @Test
   public void constructorWithRequiredSettingsOnly() {
+    // Use case: A required setting set only as a system property passes the constructor's check and get() returns it.
     String key = "config-test.required.from-sysprop";
     System.setProperty(key, "ok");
     try {
@@ -52,11 +56,13 @@ public class ConfigurationTest {
 
   @Test(expectedExceptions = IllegalStateException.class)
   public void constructorWithRequiredSettingsThrowsWhenMissing() {
+    // Use case: Required settings that no source provides make the constructor throw IllegalStateException.
     new Configuration(List.of("config-test.required.absent.one", "config-test.required.absent.two"));
   }
 
   @Test
   public void constructorIgnoresNonExistentFile() {
+    // Use case: A properties file that doesn't exist is skipped without error, and lookups return null.
     Path missing = PROJECT_DIR.resolve("does-not-exist.properties");
     assertFalse(Files.exists(missing), "Test assumes the file does not exist");
     var config = new Configuration(missing);
@@ -65,6 +71,7 @@ public class ConfigurationTest {
 
   @Test
   public void constructorReadsExistingFileAroundNonExistentFile() {
+    // Use case: A missing file listed before an existing one doesn't stop the existing file from loading.
     Path missing = PROJECT_DIR.resolve("does-not-exist.properties");
     assertFalse(Files.exists(missing), "Test assumes the file does not exist");
     var config = new Configuration(missing, APP);
@@ -73,6 +80,7 @@ public class ConfigurationTest {
 
   @Test
   public void getBigDecimalParsesValue() {
+    // Use case: getBigDecimal() parses a value with more precision than a double into an exact BigDecimal.
     String key = "config-test.big-decimal";
     System.setProperty(key, "3.14159265358979323846");
     try {
@@ -85,18 +93,21 @@ public class ConfigurationTest {
 
   @Test
   public void getBigDecimalReturnsDefaultWhenMissing() {
+    // Use case: getBigDecimal() with a default returns that default when no source has the key.
     var config = new Configuration();
     assertEquals(config.getBigDecimal("config-test.missing.bd", new BigDecimal("42.5")), new BigDecimal("42.5"));
   }
 
   @Test
   public void getBigDecimalReturnsNullWhenMissing() {
+    // Use case: getBigDecimal() without a default returns null when no source has the key.
     var config = new Configuration();
     assertNull(config.getBigDecimal("config-test.missing.bd"));
   }
 
   @Test
   public void getBigIntegerParsesValue() {
+    // Use case: getBigInteger() parses a value too large for a long into an exact BigInteger.
     String key = "config-test.big-integer";
     System.setProperty(key, "12345678901234567890");
     try {
@@ -109,18 +120,21 @@ public class ConfigurationTest {
 
   @Test
   public void getBigIntegerReturnsDefaultWhenMissing() {
+    // Use case: getBigInteger() with a default returns that default when no source has the key.
     var config = new Configuration();
     assertEquals(config.getBigInteger("config-test.missing.bi", BigInteger.valueOf(99)), BigInteger.valueOf(99));
   }
 
   @Test
   public void getBigIntegerReturnsNullWhenMissing() {
+    // Use case: getBigInteger() without a default returns null when no source has the key.
     var config = new Configuration();
     assertNull(config.getBigInteger("config-test.missing.bi"));
   }
 
   @Test
   public void getBooleanParsesTrue() {
+    // Use case: getBoolean() parses a true value into Boolean.TRUE.
     String key = "config-test.bool-true";
     System.setProperty(key, "true");
     try {
@@ -133,6 +147,7 @@ public class ConfigurationTest {
 
   @Test
   public void getBooleanReturnsDefaultWhenMissing() {
+    // Use case: getBoolean() with a default returns that default, true or false, when no source has the key.
     var config = new Configuration();
     assertTrue(config.getBoolean("config-test.missing.bool", true));
     assertFalse(config.getBoolean("config-test.missing.bool", false));
@@ -140,12 +155,15 @@ public class ConfigurationTest {
 
   @Test
   public void getBooleanReturnsNullWhenMissing() {
+    // Use case: getBoolean() without a default returns null when no source has the key.
     var config = new Configuration();
     assertNull(config.getBoolean("config-test.missing.bool"));
   }
 
   @Test
   public void getEnvVarOverridesSystemProperty() {
+    // Use case: When a key exists as both an environment variable and a system property, get() returns the environment
+    // variable's value.
     String envValue = System.getenv("PATH");
     assertNotNull(envValue, "Test assumes PATH env var is set");
     System.setProperty("PATH", "from-sysprop");
@@ -159,6 +177,7 @@ public class ConfigurationTest {
 
   @Test
   public void getIntegerParsesValue() {
+    // Use case: getInteger() parses a numeric system property into an Integer.
     String key = "config-test.int";
     System.setProperty(key, "42");
     try {
@@ -171,18 +190,21 @@ public class ConfigurationTest {
 
   @Test
   public void getIntegerReturnsDefaultWhenMissing() {
+    // Use case: getInteger() with a default returns that default when no source has the key.
     var config = new Configuration();
     assertEquals(config.getInteger("config-test.missing.int", 99), 99);
   }
 
   @Test
   public void getIntegerReturnsNullWhenMissing() {
+    // Use case: getInteger() without a default returns null when no source has the key.
     var config = new Configuration();
     assertNull(config.getInteger("config-test.missing.int"));
   }
 
   @Test
   public void getReadsFromEnvVarLiteralName() {
+    // Use case: A key that exactly matches an environment variable name resolves to that variable's value.
     String envValue = System.getenv("PATH");
     assertNotNull(envValue, "Test assumes PATH env var is set");
     var config = new Configuration();
@@ -191,6 +213,8 @@ public class ConfigurationTest {
 
   @Test
   public void getReadsFromEnvVarNormalizedName() {
+    // Use case: A key with no environment variable of its own falls back to its normalized upper-case name and returns
+    // that variable's value.
     String envValue = System.getenv("PATH");
     assertNotNull(envValue, "Test assumes PATH env var is set");
     assertNull(System.getenv("path"), "Test assumes [path] is not a separate env var (case-sensitive systems)");
@@ -200,12 +224,14 @@ public class ConfigurationTest {
 
   @Test
   public void getReadsFromMultipleFilesEarlierWins() {
+    // Use case: A key defined in two properties files resolves to the value from the file listed first.
     var config = new Configuration(FIRST, SECOND);
     assertEquals(config.get("config-test.multi.shared"), "from-first");
   }
 
   @Test
   public void getReadsFromMultipleFilesFallsThroughToLater() {
+    // Use case: A key missing from the first properties file is found in a later one.
     var config = new Configuration(FIRST, SECOND);
     assertEquals(config.get("config-test.multi.only-first"), "from-first");
     assertEquals(config.get("config-test.multi.only-second"), "from-second");
@@ -213,12 +239,14 @@ public class ConfigurationTest {
 
   @Test
   public void getReadsFromPropertiesFile() {
+    // Use case: A key defined in the properties file passed to the constructor is returned by get().
     var config = new Configuration(APP);
     assertEquals(config.get("my-app.some-setting"), "from-file");
   }
 
   @Test
   public void getReadsFromSystemProperty() {
+    // Use case: With no files loaded, a key set as a system property is returned by get().
     String key = "config-test.sysprop-only";
     System.setProperty(key, "from-sysprop");
     try {
@@ -231,18 +259,22 @@ public class ConfigurationTest {
 
   @Test
   public void getReturnsDefaultWhenMissing() {
+    // Use case: get() with a default returns that default when no source has the key.
     var config = new Configuration();
     assertEquals(config.get("config-test.missing", "fallback"), "fallback");
   }
 
   @Test
   public void getReturnsNullWhenNotFound() {
+    // Use case: get() without a default returns null when no source has the key.
     var config = new Configuration();
     assertNull(config.get("does.not.exist.anywhere.config.test"));
   }
 
   @Test
   public void getSystemPropertyOverridesFile() {
+    // Use case: When a key is set as a system property and defined in a properties file, get() returns the system
+    // property's value.
     String key = "config-test.precedence-sysprop-vs-file";
     System.setProperty(key, "from-sysprop");
     try {

@@ -26,6 +26,7 @@ import static org.testng.Assert.*;
 public class CookieTransportTest extends BaseWebTest {
   @Test
   public void clearDeletesThreeCookies() throws Exception {
+    // Use case: Clearing with the default browser token writer expires all three token cookies.
     var writer = BrowserSettings.builder().build().tokenWriter();
 
     try (var web = new Web()) {
@@ -48,6 +49,7 @@ public class CookieTransportTest extends BaseWebTest {
 
   @Test
   public void writesSetsThreeCookies() throws Exception {
+    // Use case: Writing tokens with the default browser token writer sets a cookie for each token with its value.
     var writer = BrowserSettings.builder().build().tokenWriter();
 
     try (var web = new Web()) {
@@ -70,6 +72,7 @@ public class CookieTransportTest extends BaseWebTest {
 
   @Test
   public void readsThreeTokensFromCookies() throws Exception {
+    // Use case: The default browser token reader returns all three tokens from their cookies.
     var reader = BrowserSettings.builder().build().tokenReader();
 
     try (var web = new Web()) {

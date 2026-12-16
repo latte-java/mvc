@@ -41,6 +41,8 @@ public class PublicClientLoginTest extends BaseWebTest {
 
   @Test
   public void login_publicClient_returnsTokensAndPopulatesCookies() throws Exception {
+    // Use case: A public client login without a secret returns all three tokens and stores the access token in the test
+    // cookie jar.
     Tokens tokens = fixture.login(USER_EMAIL, DEFAULT_PASSWORD, PUBLIC_CLI_REDIRECT_URI);
 
     assertNotNull(tokens.accessToken(), "Expected access_token from public-client token exchange");

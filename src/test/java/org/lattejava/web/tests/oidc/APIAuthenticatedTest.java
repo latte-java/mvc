@@ -18,6 +18,8 @@ public class APIAuthenticatedTest extends BaseOIDCTest {
 
   @Test
   public void activeToken_undecodable_returns401() throws Exception {
+    // Use case: A bearer token that can't be verified against the JWKS returns 401, even when introspection would
+    // report it active.
     try (MockIdP mock = new MockIdP(MOCK_PORT)) {
       mock.onIntrospectEndpoint(200, "{\"active\":true}");
       OIDC<?> mockApi = OIDC.api(OIDCConfig.builder().issuer(mock.issuer()).clientId("c").clientSecret("s").build());
@@ -38,9 +40,10 @@ public class APIAuthenticatedTest extends BaseOIDCTest {
 
   @Test
   public void customReader_honored() throws Exception {
+    // Use case: A custom token reader in the API settings supplies the access token, so a request without an
+    // Authorization header reaches the handler.
     String accessToken = FIXTURE.login(USER_EMAIL, DEFAULT_PASSWORD).accessToken();
-    // Use a custom APISettings with a custom token reader that reads from X-My-Access header. The settings object
-    // itself does not model header names — the reader does.
+    // Configure a token reader that pulls the access token from a custom header.
     var apiSettings = APISettings.builder()
                                  .tokenReader(req -> new Tokens(req.getHeader("X-My-Access"), req.getHeader("X-Refresh-Token"), null, null))
                                  .build();
@@ -67,6 +70,7 @@ public class APIAuthenticatedTest extends BaseOIDCTest {
 
   @Test
   public void inactiveToken_noRefreshToken_returns401() throws Exception {
+    // Use case: An invalid bearer token with no refresh token returns 401.
     OIDC<String> apiOIDC = apiOIDC();
     try (var web = new Web()) {
       web.prefix("/api", p -> {
@@ -82,6 +86,7 @@ public class APIAuthenticatedTest extends BaseOIDCTest {
 
   @Test
   public void inactiveToken_refreshFails_returns401() throws Exception {
+    // Use case: An inactive access token whose refresh is rejected by the IdP returns 401.
     try (MockIdP mock = new MockIdP(MOCK_PORT)) {
       mock.onIntrospectEndpoint(200, "{\"active\":false}");
       mock.onTokenEndpoint(400, "{\"error\":\"invalid_grant\"}");
@@ -103,6 +108,8 @@ public class APIAuthenticatedTest extends BaseOIDCTest {
 
   @Test
   public void inactiveToken_validRefresh_refreshesAndWritesHeader() throws Exception {
+    // Use case: An invalid bearer token with a valid refresh token is refreshed, the handler runs, and the new access
+    // token is returned in a response header.
     Tokens tokens = FIXTURE.login(USER_EMAIL, DEFAULT_PASSWORD);
     assertNotNull(tokens.refreshToken());
     OIDC<String> apiOIDC = apiOIDC();
@@ -125,6 +132,7 @@ public class APIAuthenticatedTest extends BaseOIDCTest {
 
   @Test
   public void introspectionNetworkError_returns503() throws Exception {
+    // Use case: An introspection endpoint that fails with a server error returns 503 because the IdP is unavailable.
     try (MockIdP mock = new MockIdP(MOCK_PORT)) {
       mock.onIntrospectEndpoint(500, "{\"error\":\"server_error\"}");
       // Use validateAccessToken=false so that every non-null token reaches the introspect endpoint.
@@ -150,6 +158,7 @@ public class APIAuthenticatedTest extends BaseOIDCTest {
 
   @Test
   public void missingAccessToken_returns401() throws Exception {
+    // Use case: A request with no access token returns 401.
     OIDC<String> apiOIDC = apiOIDC();
     try (var web = new Web()) {
       web.prefix("/api", p -> {
@@ -165,6 +174,7 @@ public class APIAuthenticatedTest extends BaseOIDCTest {
 
   @Test
   public void refreshedToken_undecodable_returns401() throws Exception {
+    // Use case: A successful refresh that yields an access token that can't be verified returns 401.
     try (MockIdP mock = new MockIdP(MOCK_PORT)) {
       mock.onIntrospectEndpoint(200, "{\"active\":false}");
       mock.onTokenEndpoint(200, "{\"access_token\":\"refreshed.but.undecodable\",\"expires_in\":3600}");
@@ -187,6 +197,7 @@ public class APIAuthenticatedTest extends BaseOIDCTest {
 
   @Test
   public void validAccessToken_bindsJWT_callsHandler() throws Exception {
+    // Use case: A valid bearer token binds the JWT so the handler can read the user mapped from its subject.
     String accessToken = FIXTURE.login(USER_EMAIL, DEFAULT_PASSWORD).accessToken();
     OIDC<String> apiOIDC = apiOIDC();
 

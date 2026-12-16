@@ -27,8 +27,7 @@ public class AuthenticationTest extends BaseWebTest {
 
   @Test
   public void api_cookieTransport_readsTokenFromCookie() throws Exception {
-    // A real FA access token, read from a cookie instead of the Authorization header.
-    // Demonstrates that swapping the TokenReader in APISettings supersedes the default header transport.
+    // Use case: An API profile configured with the browser cookie transport accepts an access token from a cookie.
     String accessToken = new FusionAuthFixture().login(USER_EMAIL, DEFAULT_PASSWORD).accessToken();
     var cookieTransport = BrowserSettings.builder().build();
     var apiSettings = APISettings.builder()
@@ -68,6 +67,7 @@ public class AuthenticationTest extends BaseWebTest {
 
   @Test
   public void api_missingToken_returns401NoSetCookie() throws Exception {
+    // Use case: An API request with no token returns 401 without setting any cookies.
     try (MockIdP mock = new MockIdP(MOCK_PORT)) {
       OIDCConfig config = OIDCConfig.builder()
                                     .issuer(mock.issuer())
@@ -92,9 +92,10 @@ public class AuthenticationTest extends BaseWebTest {
 
   @Test
   public void api_networkError_returns503NoSetCookie() throws Exception {
+    // Use case: An API request whose introspection fails with a server error returns 503 without setting any cookies.
     try (MockIdP mock = new MockIdP(MOCK_PORT)) {
       mock.onIntrospectEndpoint(500, "{\"error\":\"server_error\"}");
-      // validateAccessToken=false so the non-JWT token reaches introspect; mock returns 5xx → NetworkError → 503.
+      // Turn off local validation so the token goes to introspection, where the server error becomes a 503.
       OIDC<?> mockApi = OIDC.api(OIDCConfig.builder()
                                            .issuer(mock.issuer())
                                            .clientId("c")
@@ -125,6 +126,7 @@ public class AuthenticationTest extends BaseWebTest {
 
   @Test
   public void spa_missingToken_returns401() throws Exception {
+    // Use case: A SPA request with no access token returns 401 instead of redirecting to the login page.
     try (MockIdP mock = new MockIdP(MOCK_PORT)) {
       OIDCConfig config = OIDCConfig.builder()
                                     .issuer(mock.issuer())
@@ -148,9 +150,10 @@ public class AuthenticationTest extends BaseWebTest {
 
   @Test
   public void spa_networkError_returns503() throws Exception {
+    // Use case: A SPA request whose introspection fails with a server error returns 503.
     try (MockIdP mock = new MockIdP(MOCK_PORT)) {
       mock.onIntrospectEndpoint(500, "{\"error\":\"server_error\"}");
-      // validateAccessToken=false so the non-JWT token reaches introspect; mock returns 5xx → NetworkError → 503.
+      // Turn off local validation so the token goes to introspection, where the server error becomes a 503.
       OIDC<?> mockSpa = OIDC.spa(OIDCConfig.builder()
                                            .issuer(mock.issuer())
                                            .clientId("c")
@@ -180,6 +183,8 @@ public class AuthenticationTest extends BaseWebTest {
 
   @Test
   public void ssr_missingToken_redirectsToLogin() throws Exception {
+    // Use case: A server-rendered page request with no access token redirects to the login page and remembers where to
+    // return.
     try (MockIdP mock = new MockIdP(MOCK_PORT)) {
       OIDCConfig config = OIDCConfig.builder()
                                     .issuer(mock.issuer())
@@ -206,9 +211,10 @@ public class AuthenticationTest extends BaseWebTest {
 
   @Test
   public void ssr_networkError_returns503HTML() throws Exception {
+    // Use case: A server-rendered page request whose introspection fails with a server error returns a 503 HTML page.
     try (MockIdP mock = new MockIdP(MOCK_PORT)) {
       mock.onIntrospectEndpoint(500, "{\"error\":\"server_error\"}");
-      // validateAccessToken=false so the non-JWT token reaches introspect; mock returns 5xx → NetworkError → 503 HTML.
+      // Turn off local validation so the token goes to introspection, where the server error becomes a 503 page.
       OIDC<?> mockSsr = OIDC.ssr(OIDCConfig.builder()
                                            .issuer(mock.issuer())
                                            .clientId("c")

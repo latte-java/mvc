@@ -32,6 +32,7 @@ public class WebTestTest extends BaseWebTest {
 
   @Test
   public void form_clearRequestStateResetsForm() {
+    // Use case: clearRequestState() drops form fields added earlier, so the POST goes out with an empty body.
     try (var _ = echoServer()) {
       var tester = new WebTest(PORT);
       tester.withFormField("a", "1");
@@ -45,6 +46,7 @@ public class WebTestTest extends BaseWebTest {
 
   @Test
   public void form_repeatedKeysPreserved() {
+    // Use case: A form field name added twice sends both values in order with a form-urlencoded Content-Type.
     try (var _ = echoServer()) {
       var string = new StringBodyAsserter();
       new WebTest(PORT).withFormField("k", "a")
@@ -57,6 +59,7 @@ public class WebTestTest extends BaseWebTest {
 
   @Test
   public void form_specialCharactersAreEncoded() {
+    // Use case: Reserved and non-ASCII characters in form field names and values are URL-encoded in the body.
     try (var _ = echoServer()) {
       var string = new StringBodyAsserter();
       new WebTest(PORT).withFormField("k 1", "a&b=c")
@@ -68,6 +71,7 @@ public class WebTestTest extends BaseWebTest {
 
   @Test
   public void form_userContentTypeRespected() {
+    // Use case: A Content-Type set by the test replaces the default, and the form body is still encoded and sent.
     try (var _ = echoServer()) {
       var string = new StringBodyAsserter();
       new WebTest(PORT).withHeader("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
@@ -80,6 +84,7 @@ public class WebTestTest extends BaseWebTest {
 
   @Test
   public void form_withBodyAfterFormWins() {
+    // Use case: withBody() after a form field replaces the form, so the raw body and the test's Content-Type are sent.
     try (var _ = echoServer()) {
       var string = new StringBodyAsserter();
       new WebTest(PORT).withFormField("ignored", "true")
@@ -93,6 +98,7 @@ public class WebTestTest extends BaseWebTest {
 
   @Test
   public void form_withFormAfterBodyWins() {
+    // Use case: A form field added after withBody() replaces the raw body and sends a form-urlencoded Content-Type.
     try (var _ = echoServer()) {
       var string = new StringBodyAsserter();
       new WebTest(PORT).withBody("not-this")
@@ -105,6 +111,7 @@ public class WebTestTest extends BaseWebTest {
 
   @Test
   public void form_withFormEncodesMultipleFields() {
+    // Use case: withForm() sends every field of the map in iteration order with a form-urlencoded Content-Type.
     try (var _ = echoServer()) {
       var string = new StringBodyAsserter();
       var form = new LinkedHashMap<String, String>(); // Required to maintain order
@@ -119,6 +126,7 @@ public class WebTestTest extends BaseWebTest {
 
   @Test
   public void form_withFormFieldEncodesAndSetsContentType() {
+    // Use case: A single withFormField() call encodes the field and sets the form-urlencoded Content-Type.
     try (var _ = echoServer()) {
       var string = new StringBodyAsserter();
       new WebTest(PORT).withFormField("name", "Brian")
@@ -130,6 +138,7 @@ public class WebTestTest extends BaseWebTest {
 
   @Test
   public void form_withFormReplacesPriorFields() {
+    // Use case: withForm() replaces fields added earlier, so only the new map's fields are sent.
     try (var _ = echoServer()) {
       var string = new StringBodyAsserter();
       new WebTest(PORT).withFormField("gone", "yes")
@@ -141,12 +150,15 @@ public class WebTestTest extends BaseWebTest {
 
   @Test
   public void simple() {
+    // Use case: One WebTest chains several GET requests with resets between them, and string and JSON body assertions
+    // pass on each response.
     try (var _ = new Web().get("/", (_, res) -> res.getWriter().write("Hello, World!"))
                           .get("/json", (_, res) -> res.getWriter().write("{\"foo\": \"bar\"}"))
                           .start(PORT)) {
       var string = new StringBodyAsserter();
       var json = new JSONBodyAsserter();
       var tester = new WebTest(PORT);
+      // First request
       tester.withURLParameter("foo", "bar")
             .withHeader("Header", "Value")
             .get("/")
@@ -176,6 +188,8 @@ public class WebTestTest extends BaseWebTest {
 
   @Test
   public void url_parametersAppendToExistingQuery() {
+    // Use case: URL parameters are appended to a query string already in the path, with a single separator between
+    // them.
     try (var _ = new Web().get("/echo", (req, res) -> res.getWriter().write(req.getQueryString())).start(PORT)) {
       var string = new StringBodyAsserter();
       new WebTest(PORT).withURLParameter("k", "v")
@@ -196,6 +210,7 @@ public class WebTestTest extends BaseWebTest {
 
   @Test
   public void url_parametersSendKeyAndValue() {
+    // Use case: URL parameters are sent in order as the query string of a GET.
     try (var _ = new Web().get("/echo", (req, res) -> res.getWriter().write(req.getQueryString())).start(PORT)) {
       var string = new StringBodyAsserter();
       new WebTest(PORT).withURLParameter("foo", "bar")
@@ -207,6 +222,7 @@ public class WebTestTest extends BaseWebTest {
 
   @Test
   public void url_specialCharactersAreEncoded() {
+    // Use case: Reserved and non-ASCII characters in URL parameter names and values are encoded in the query string.
     try (var _ = new Web().get("/echo", (req, res) -> res.getWriter().write(req.getQueryString())).start(PORT)) {
       var string = new StringBodyAsserter();
       new WebTest(PORT).withURLParameter("k 1", "a&b=c")

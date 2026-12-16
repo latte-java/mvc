@@ -15,6 +15,7 @@ import static org.testng.Assert.*;
 public class APIAuthConfigTest {
   @Test
   public void introspectionEndpoint_discoveredWhenNull() {
+    // Use case: An unset introspection endpoint is filled in from the issuer's discovery document.
     try (MockIdP mock = new MockIdP(BaseWebTest.PORT + 7)) {
       var config = OIDCConfig.builder()
                              .issuer(mock.issuer())
@@ -26,6 +27,7 @@ public class APIAuthConfigTest {
 
   @Test
   public void introspectionEndpoint_explicitPreserved() {
+    // Use case: An explicitly configured introspection endpoint is kept as-is when there's no discovery.
     var config = OIDCConfig.builder()
                            .authorizeEndpoint(URI.create("https://idp/authorize"))
                            .tokenEndpoint(URI.create("https://idp/token"))
@@ -39,6 +41,7 @@ public class APIAuthConfigTest {
 
   @Test(expectedExceptions = IllegalArgumentException.class)
   public void introspectionEndpoint_nonLoopbackHTTP_throws() {
+    // Use case: A plain http introspection endpoint on a non-loopback host is rejected with IllegalArgumentException.
     OIDCConfig.builder()
               .issuer("https://idp").clientId("c").clientSecret("s")
               .introspectionEndpoint(URI.create("http://idp.example.com/introspect"))

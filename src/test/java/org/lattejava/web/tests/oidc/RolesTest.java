@@ -16,6 +16,9 @@ import static org.testng.Assert.*;
 public class RolesTest extends BaseOIDCTest {
   @Test
   public void customRoleExtractor_resolvesNestedRealmAccessRoles_forKeycloakApp() throws Exception {
+    // Use case: A custom role extractor that reads roles from a nested claim lets a user with the required role through
+    // a role check.
+    // Configure a role extractor that reads roles from a nested claim.
     var config = OIDCConfig.builder()
                            .issuer(STANDARD_ISSUER)
                            .clientId(KEYCLOAK_APP_ID)
@@ -31,6 +34,7 @@ public class RolesTest extends BaseOIDCTest {
                            })
                            .build();
     OIDC<String> keycloakOIDC = OIDC.ssr(config, JWT::subject);
+    // Log in through that app as a user who holds the required role.
     var keycloakFixture = new FusionAuthFixture(new WebTest(PORT), config);
     String token = keycloakFixture.login(ADMIN_EMAIL, DEFAULT_PASSWORD).accessToken();
 
@@ -49,11 +53,13 @@ public class RolesTest extends BaseOIDCTest {
 
   @Test(expectedExceptions = IllegalArgumentException.class)
   public void hasAllRoles_emptyVarargs_throws() {
+    // Use case: An all-roles check with no role names throws IllegalArgumentException.
     ssr.hasAllRoles();
   }
 
   @Test
   public void hasAllRoles_userAndModerator_passesForUser() throws Exception {
+    // Use case: A user who holds every required role passes an all-roles check.
     String token = FIXTURE.login(USER_EMAIL, DEFAULT_PASSWORD).accessToken();
     try (var web = new Web()) {
       web.install(sessionEndpoints);
@@ -70,6 +76,7 @@ public class RolesTest extends BaseOIDCTest {
 
   @Test
   public void hasAllRoles_userAndModerator_returns403ForAdmin() throws Exception {
+    // Use case: A user missing a required role fails an all-roles check and gets the server-rendered 403 page.
     String token = FIXTURE.login(ADMIN_EMAIL, DEFAULT_PASSWORD).accessToken();
     try (var web = new Web()) {
       web.install(sessionEndpoints);
@@ -90,6 +97,8 @@ public class RolesTest extends BaseOIDCTest {
 
   @Test
   public void hasAllRoles_withoutAuthenticatedUpstream_returns401() throws Exception {
+    // Use case: An all-roles check installed without authentication ahead of it returns 401 for a request with no
+    // token.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.prefix("/protected", p -> {
@@ -104,6 +113,7 @@ public class RolesTest extends BaseOIDCTest {
 
   @Test
   public void hasAnyRole_admin_passesForAdmin() throws Exception {
+    // Use case: A user who holds an accepted role passes an any-role check.
     String token = FIXTURE.login(ADMIN_EMAIL, DEFAULT_PASSWORD).accessToken();
     try (var web = new Web()) {
       web.install(sessionEndpoints);
@@ -120,6 +130,7 @@ public class RolesTest extends BaseOIDCTest {
 
   @Test
   public void hasAnyRole_admin_returns403ForUser() throws Exception {
+    // Use case: A user with none of the accepted roles fails an any-role check and gets the server-rendered 403 page.
     String token = FIXTURE.login(USER_EMAIL, DEFAULT_PASSWORD).accessToken();
     try (var web = new Web()) {
       web.install(sessionEndpoints);
@@ -140,11 +151,13 @@ public class RolesTest extends BaseOIDCTest {
 
   @Test(expectedExceptions = IllegalArgumentException.class)
   public void hasAnyRole_emptyVarargs_throws() {
+    // Use case: An any-role check with no role names throws IllegalArgumentException.
     ssr.hasAnyRole();
   }
 
   @Test
   public void hasAnyRole_withoutAuthenticatedUpstream_returns401() throws Exception {
+    // Use case: An any-role check installed without authentication ahead of it returns 401 for a request with no token.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.prefix("/admin", p -> {

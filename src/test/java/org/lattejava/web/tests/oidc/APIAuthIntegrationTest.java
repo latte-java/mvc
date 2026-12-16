@@ -20,6 +20,8 @@ import static org.testng.Assert.*;
 public class APIAuthIntegrationTest extends BaseOIDCTest {
   @Test
   public void authenticatedAndAuthorized_reachesHandler() throws Exception {
+    // Use case: A real access token that passes both authentication and an authorizer checking its subject reaches the
+    // handler.
     String accessToken = FIXTURE.login(USER_EMAIL, DEFAULT_PASSWORD).accessToken();
     OIDC<String> apiOIDC = apiOIDC();
 
@@ -37,6 +39,7 @@ public class APIAuthIntegrationTest extends BaseOIDCTest {
 
   @Test
   public void authenticatedButNotAuthorized_returns403() throws Exception {
+    // Use case: A real access token that authenticates but fails the authorizer gets 403 and the handler never runs.
     String accessToken = FIXTURE.login(USER_EMAIL, DEFAULT_PASSWORD).accessToken();
     OIDC<String> apiOIDC = apiOIDC();
 

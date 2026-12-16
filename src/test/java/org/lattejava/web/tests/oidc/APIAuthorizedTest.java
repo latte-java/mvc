@@ -22,6 +22,7 @@ public class APIAuthorizedTest extends BaseOIDCTest {
 
   @Test
   public void authorizerAllows_callsHandler() throws Exception {
+    // Use case: An authenticated request passes an authorizer that allows it and reaches the handler.
     try (var web = new Web()) {
       web.prefix("/api", p -> {
         p.install(api.authenticated());
@@ -36,6 +37,7 @@ public class APIAuthorizedTest extends BaseOIDCTest {
 
   @Test
   public void authorizerDenies_returns403() throws Exception {
+    // Use case: An authenticated request rejected by the authorizer returns 403.
     try (var web = new Web()) {
       web.prefix("/api", p -> {
         p.install(api.authenticated());
@@ -50,6 +52,7 @@ public class APIAuthorizedTest extends BaseOIDCTest {
 
   @Test
   public void authorizerReceivesRequestAndJWT() throws Exception {
+    // Use case: The authorizer receives both the request and the bound JWT, so a check on both allows the request.
     try (var web = new Web()) {
       web.prefix("/api", p -> {
         p.install(api.authenticated());
@@ -64,6 +67,7 @@ public class APIAuthorizedTest extends BaseOIDCTest {
 
   @Test
   public void layered_baselinePassesSubDenies_returns403() throws Exception {
+    // Use case: A request that passes the outer prefix's authorizer but fails a nested prefix's authorizer returns 403.
     try (var web = new Web()) {
       web.prefix("/api", apiPfx -> {
         apiPfx.install(api.authenticated());
@@ -81,6 +85,7 @@ public class APIAuthorizedTest extends BaseOIDCTest {
 
   @Test
   public void layered_bothPass_callsHandler() throws Exception {
+    // Use case: A request that passes the authorizers on both an outer and a nested prefix reaches the handler.
     try (var web = new Web()) {
       web.prefix("/api", apiPfx -> {
         apiPfx.install(api.authenticated());
@@ -98,6 +103,8 @@ public class APIAuthorizedTest extends BaseOIDCTest {
 
   @Test
   public void noBoundJWT_returns401() throws Exception {
+    // Use case: An authorizer installed without authentication in front of it returns 401 because no JWT is bound, even
+    // if it would allow.
     try (var web = new Web()) {
       web.prefix("/api", p -> {
         p.install(api.authorized((_, _) -> true));

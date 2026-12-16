@@ -13,6 +13,7 @@ import static org.testng.Assert.*;
 public class OIDCConfigTest {
   @Test
   public void builder_allExplicitEndpoints_validatesWithoutIssuer() {
+    // Use case: A config with every endpoint set explicitly builds without an issuer.
     var config = OIDCConfig.builder()
                            .authorizeEndpoint(URI.create("https://idp/authorize"))
                            .tokenEndpoint(URI.create("https://idp/token"))
@@ -26,6 +27,8 @@ public class OIDCConfigTest {
 
   @Test
   public void builder_defaults_setSensibleValues() {
+    // Use case: A config with only an issuer and client credentials discovers its endpoints and gets the default
+    // scopes, access token validation and role extractor.
     var config = OIDCConfig.builder()
                            .issuer("http://localhost:9012/10000000-0000-0000-0000-000000000001")
                            .clientId("my-client")
@@ -44,6 +47,7 @@ public class OIDCConfigTest {
 
   @Test
   public void builder_localhostHTTPIssuer_permitted() {
+    // Use case: An http issuer on localhost is accepted and kept as given.
     var config = OIDCConfig.builder()
                            .issuer("http://localhost:9012/10000000-0000-0000-0000-000000000001")
                            .clientId("c").clientSecret("s")
@@ -53,16 +57,19 @@ public class OIDCConfigTest {
 
   @Test(expectedExceptions = IllegalArgumentException.class)
   public void builder_missingClientId_throws() {
+    // Use case: Building without a client id throws IllegalArgumentException.
     OIDCConfig.builder().issuer("https://x").clientSecret("s").build();
   }
 
   @Test(expectedExceptions = IllegalArgumentException.class)
   public void builder_missingClientSecret_throws() {
+    // Use case: Building a confidential client without a client secret throws IllegalArgumentException.
     OIDCConfig.builder().issuer("https://x").clientId("c").build();
   }
 
   @Test
   public void builder_publicClient_omitsSecret() {
+    // Use case: A public client builds without a client secret.
     var config = OIDCConfig.builder()
                            .authorizeEndpoint(URI.create("https://idp/authorize"))
                            .tokenEndpoint(URI.create("https://idp/token"))
@@ -77,6 +84,8 @@ public class OIDCConfigTest {
 
   @Test(expectedExceptions = IllegalArgumentException.class)
   public void builder_publicClient_withIntrospection_throws() {
+    // Use case: A public client configured for introspection throws IllegalArgumentException because introspection
+    // needs client authentication.
     OIDCConfig.builder()
               .authorizeEndpoint(URI.create("https://idp/authorize"))
               .tokenEndpoint(URI.create("https://idp/token"))
@@ -91,6 +100,7 @@ public class OIDCConfigTest {
 
   @Test
   public void builder_defaults_confidentialClient() {
+    // Use case: A config that doesn't opt into a public client is a confidential client.
     var config = OIDCConfig.builder()
                            .issuer("http://localhost:9012/10000000-0000-0000-0000-000000000001")
                            .clientId("c").clientSecret("s")
@@ -100,16 +110,20 @@ public class OIDCConfigTest {
 
   @Test(expectedExceptions = IllegalArgumentException.class)
   public void builder_neitherIssuerNorAllEndpoints_throws() {
+    // Use case: Building with neither an issuer nor explicit endpoints throws IllegalArgumentException.
     OIDCConfig.builder().clientId("c").clientSecret("s").build();
   }
 
   @Test(expectedExceptions = IllegalArgumentException.class)
   public void builder_nonHTTPSIssuer_throws() {
+    // Use case: An http issuer on a non-localhost host throws IllegalArgumentException.
     OIDCConfig.builder().issuer("http://idp.example.com").clientId("c").clientSecret("s").build();
   }
 
   @Test(expectedExceptions = IllegalArgumentException.class)
   public void builder_nonHTTPSLogoutEndpoint_throws() {
+    // Use case: An http logout endpoint on a non-localhost host throws IllegalArgumentException even when the issuer is
+    // HTTPS.
     OIDCConfig.builder()
               .issuer("https://idp").clientId("c").clientSecret("s")
               .logoutEndpoint(URI.create("http://idp.example.com/logout"))
@@ -118,6 +132,7 @@ public class OIDCConfigTest {
 
   @Test(expectedExceptions = IllegalArgumentException.class)
   public void builder_partialEndpointsNoIssuer_throws() {
+    // Use case: Setting only some endpoints with no issuer to discover the rest throws IllegalArgumentException.
     OIDCConfig.builder()
               .authorizeEndpoint(URI.create("https://idp/authorize"))
               .tokenEndpoint(URI.create("https://idp/token"))
@@ -127,6 +142,7 @@ public class OIDCConfigTest {
 
   @Test(expectedExceptions = IllegalArgumentException.class)
   public void builder_scopesMissingOpenid_throws() {
+    // Use case: A scopes list without the openid scope throws IllegalArgumentException.
     OIDCConfig.builder()
               .issuer("https://idp").clientId("c").clientSecret("s")
               .scopes(List.of("profile", "email"))
@@ -135,6 +151,8 @@ public class OIDCConfigTest {
 
   @Test
   public void requiredFields() {
+    // Use case: Building with no fields, or with client credentials but no issuer or endpoints, throws
+    // IllegalArgumentException.
     assertThrows(IllegalArgumentException.class, () -> OIDCConfig.builder().build());
     assertThrows(IllegalArgumentException.class,
         () -> OIDCConfig.builder().clientId("c").clientSecret("s").build()); // no issuer/endpoints
@@ -142,6 +160,7 @@ public class OIDCConfigTest {
 
   @Test
   public void validateAccessTokenFalseRequiresIntrospection() {
+    // Use case: Turning off access token validation without an introspection endpoint throws IllegalStateException.
     assertThrows(IllegalStateException.class, () -> OIDCConfig.builder()
                                                               .authorizeEndpoint(URI.create("https://idp/auth"))
                                                               .tokenEndpoint(URI.create("https://idp/token"))

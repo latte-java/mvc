@@ -17,6 +17,7 @@ import static org.testng.Assert.*;
 public class RequestContextTest extends BaseWebTest {
   @Test
   public void handler() throws Exception {
+    // Use case: Inside a handler, RequestContext returns the same request and response the handler was passed.
     try (var web = new Web()) {
       web.get("/check", (req, res) -> res.setStatus(sameAs(req, res) ? 204 : 500))
          .start(PORT);
@@ -27,6 +28,7 @@ public class RequestContextTest extends BaseWebTest {
 
   @Test
   public void injected() throws Exception {
+    // Use case: A handler built by the injector receives the current request and response through its constructor.
     try (var scope = BeanScope.builder().build(); var web = new Web()) {
       web.injector(scope::get)
          .get("/users/{id}", web.inject(InjectedRequestHandler.class, InjectedRequestHandler::handle))
@@ -40,6 +42,7 @@ public class RequestContextTest extends BaseWebTest {
 
   @Test
   public void middlewareAndMissingHandler() throws Exception {
+    // Use case: The request context is bound while middleware and the missing handler run.
     try (var web = new Web()) {
       web.install((req, res, chain) -> {
            res.setHeader("X-Bound", String.valueOf(sameAs(req, res)));
@@ -56,6 +59,8 @@ public class RequestContextTest extends BaseWebTest {
 
   @Test
   public void unbound() {
+    // Use case: Reading RequestContext on a thread with no request bound throws IllegalStateException for both the
+    // request and the response.
     IllegalStateException request = expectThrows(IllegalStateException.class, RequestContext::request);
     assertTrue(request.getMessage().contains("No request is bound"));
 

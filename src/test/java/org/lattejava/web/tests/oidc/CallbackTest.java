@@ -50,6 +50,8 @@ public class CallbackTest extends BaseOIDCTest {
 
   @Test
   public void blankCode_redirectsToLandingWithOIDCError() throws Exception {
+    // Use case: A callback with a valid state but an empty code redirects to the landing page with a missing-code
+    // error.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.start(PORT);
@@ -61,6 +63,8 @@ public class CallbackTest extends BaseOIDCTest {
 
   @Test
   public void errorQueryParam_clearsCookies_redirectsToLanding_withOIDCErrorParam() throws Exception {
+    // Use case: A callback carrying an IdP error redirects to the landing page with that error passed through and
+    // clears every auth and login-state cookie.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.start(PORT);
@@ -79,6 +83,7 @@ public class CallbackTest extends BaseOIDCTest {
 
   @Test
   public void missingCodeQueryParam_redirectsToLandingWithOIDCError() throws Exception {
+    // Use case: A callback with a valid state but no code redirects to the landing page with a missing-code error.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.start(PORT);
@@ -90,6 +95,8 @@ public class CallbackTest extends BaseOIDCTest {
 
   @Test
   public void missingStateCookie_redirectsToLandingWithOIDCError() throws Exception {
+    // Use case: A callback without a state cookie to compare against redirects to the landing page with an
+    // invalid-state error.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.start(PORT);
@@ -101,6 +108,8 @@ public class CallbackTest extends BaseOIDCTest {
 
   @Test
   public void stateCookieMismatch_redirectsToLandingWithOIDCError() throws Exception {
+    // Use case: A callback whose state doesn't match the state cookie redirects to the landing page with an
+    // invalid-state error.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.start(PORT);
@@ -112,6 +121,8 @@ public class CallbackTest extends BaseOIDCTest {
 
   @Test
   public void successfulCodeExchange_redirectsToReturnToCookie_whenSet() throws Exception {
+    // Use case: A successful code exchange sets the auth cookies and redirects to the URL saved in the return-to
+    // cookie.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.start(PORT);
@@ -129,6 +140,8 @@ public class CallbackTest extends BaseOIDCTest {
 
   @Test
   public void successfulCodeExchange_setsAuthCookies_andRedirectsToPostLoginLanding() throws Exception {
+    // Use case: A successful code exchange with no saved return-to URL sets the auth cookies and redirects to the
+    // default landing page.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.start(PORT);
@@ -146,6 +159,8 @@ public class CallbackTest extends BaseOIDCTest {
 
   @Test
   public void tokenEndpointReturnsBadIDToken_redirectsWithInvalidIDTokenError() throws Exception {
+    // Use case: A token response with an undecodable ID token redirects to the landing page with an invalid-ID-token
+    // error.
     try (MockIdP mock = new MockIdP(MOCK_PORT)) {
       var mockConfig = OIDCConfig.builder()
                                  .issuer(mock.issuer())
@@ -167,6 +182,7 @@ public class CallbackTest extends BaseOIDCTest {
 
   @Test
   public void tokenEndpointReturnsMissingTokens_redirectsWithTokenExchangeFailedError() throws Exception {
+    // Use case: A token response missing its tokens redirects to the landing page with a token-exchange-failed error.
     try (MockIdP mock = new MockIdP(MOCK_PORT)) {
       var mockConfig = OIDCConfig.builder()
                                  .issuer(mock.issuer())
@@ -188,6 +204,8 @@ public class CallbackTest extends BaseOIDCTest {
 
   @Test
   public void tokenEndpointReturnsNon2xx_redirectsWithTokenExchangeFailedError() throws Exception {
+    // Use case: A token endpoint that rejects the code exchange causes a redirect to the landing page with a
+    // token-exchange-failed error.
     try (MockIdP mock = new MockIdP(MOCK_PORT)) {
       var mockConfig = OIDCConfig.builder()
                                  .issuer(mock.issuer())

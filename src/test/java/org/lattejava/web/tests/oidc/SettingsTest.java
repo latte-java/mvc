@@ -32,6 +32,7 @@ public class SettingsTest {
 
   @Test
   public void apiSettings_customSupersedesDefaults() {
+    // Use case: API settings built with a custom token reader and writer use them in place of the defaults.
     TokenReader reader = req -> new Tokens(null, null, null, null);
     APISettings settings = APISettings.builder().tokenReader(reader).tokenWriter(NO_OP_WRITER).build();
     assertSame(settings.tokenReader(), reader);
@@ -40,9 +41,10 @@ public class SettingsTest {
 
   @Test
   public void apiSettings_defaultsToHeaderTransport() {
+    // Use case: Default API settings read and write tokens through request and response headers and never set cookies.
     APISettings settings = APISettings.builder().build();
 
-    // The default reader is the header transport: Authorization: Bearer plus X-Refresh-Token.
+    // The default reader takes the access and refresh tokens from request headers.
     var req = new HTTPRequest();
     req.addHeader("Authorization", "Bearer ACCESS");
     req.addHeader("X-Refresh-Token", "REFRESH");
@@ -50,7 +52,7 @@ public class SettingsTest {
     assertEquals(read.accessToken(), "ACCESS");
     assertEquals(read.refreshToken(), "REFRESH");
 
-    // The default writer is the header transport: response headers, never cookies.
+    // The default writer puts the tokens in response headers and sets no cookies.
     var res = new HTTPResponse();
     settings.tokenWriter().write(req, res, new Tokens("NEW_ACCESS", "NEW_REFRESH", null, null));
     assertEquals(res.getHeader("X-Access-Token"), "NEW_ACCESS");
@@ -60,7 +62,8 @@ public class SettingsTest {
 
   @Test
   public void browserSettings_customSupersedesDefaults() {
-    // A browser profile may even use a header transport — the settings object does not care; it only holds the pair.
+    // Use case: Browser settings built with a custom token reader and writer use them in place of the defaults,
+    // whatever transport they use.
     TokenReader reader = req -> new Tokens(null, null, null, null);
     BrowserSettings settings = BrowserSettings.builder().tokenReader(reader).tokenWriter(NO_OP_WRITER).build();
     assertSame(settings.tokenReader(), reader);
@@ -69,9 +72,10 @@ public class SettingsTest {
 
   @Test
   public void browserSettings_defaultsToCookieTransport() {
+    // Use case: Default browser settings read and write tokens through cookies and don't set token response headers.
     BrowserSettings settings = BrowserSettings.builder().build();
 
-    // The default reader is the cookie transport over the standard three cookie names.
+    // The default reader takes all three tokens from their cookies.
     var req = new HTTPRequest();
     req.addCookies(new Cookie("access_token", "ACCESS"), new Cookie("refresh_token", "REFRESH"),
         new Cookie("id_token", "ID"));
@@ -80,7 +84,7 @@ public class SettingsTest {
     assertEquals(read.refreshToken(), "REFRESH");
     assertEquals(read.idToken(), "ID");
 
-    // The default writer is the cookie transport: cookies, not response headers.
+    // The default writer sets cookies and no token response headers.
     var res = new HTTPResponse();
     settings.tokenWriter().write(req, res, new Tokens("NEW_ACCESS", "NEW_REFRESH", "NEW_ID", null));
     assertFalse(res.getCookies().isEmpty());
@@ -89,6 +93,8 @@ public class SettingsTest {
 
   @Test
   public void browserSettings_sessionDefaults() {
+    // Use case: Default browser settings provide the standard session paths and cookie names and non-null forbidden and
+    // unavailable handlers.
     BrowserSettings settings = BrowserSettings.builder().build();
     assertEquals(settings.loginPath(), "/login");
     assertEquals(settings.callbackPath(), "/oidc/return");

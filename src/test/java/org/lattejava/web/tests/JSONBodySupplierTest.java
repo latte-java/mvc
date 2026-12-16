@@ -17,6 +17,7 @@ import static org.testng.Assert.*;
 public class JSONBodySupplierTest extends BaseWebTest {
   @Test
   public void jsonBodySupplier_emptyBody_skipsFunction() throws Exception {
+    // Use case: An empty body skips the parse function and the handler runs with a null body.
     try (var web = new Web()) {
       web.post("/users", (_, res, user) -> {
         res.setStatus(200);
@@ -32,8 +33,7 @@ public class JSONBodySupplierTest extends BaseWebTest {
 
   @Test
   public void jsonBodySupplier_ignoresUnknownFields_byDefault() throws Exception {
-    // The json library is lenient by default (@JSON(strict = false)): unknown keys are ignored,
-    // so the extra field does not cause a parse error.
+    // Use case: Unknown JSON fields are ignored by default, so the request parses and returns 200.
     try (var web = new Web()) {
       web.post("/users", (_, res, _) -> res.setStatus(200), BodySupplier.of(UserJSON::fromJSON));
       web.start(PORT);
@@ -48,6 +48,7 @@ public class JSONBodySupplierTest extends BaseWebTest {
 
   @Test
   public void jsonBodySupplier_invalidJSON_returns400() throws Exception {
+    // Use case: Malformed JSON fails in the supplier with a 400 and the handler never runs.
     try (var web = new Web()) {
       web.post("/users", (_, res, _) -> {
         // Handler should not be invoked
@@ -64,6 +65,7 @@ public class JSONBodySupplierTest extends BaseWebTest {
 
   @Test
   public void jsonBodySupplier_parsesValidJSON() throws Exception {
+    // Use case: BodySupplier.of() wraps a generated fromJSON function and hands the handler a parsed object.
     try (var web = new Web()) {
       web.post("/users", (_, res, user) -> {
         res.setStatus(200);
@@ -83,7 +85,7 @@ public class JSONBodySupplierTest extends BaseWebTest {
 
   @Test
   public void jsonBodySupplier_typeMismatch_returns400() throws Exception {
-    // JSON is valid but doesn't match User's shape (array instead of object)
+    // Use case: Valid JSON that doesn't match the target type's shape returns 400.
     try (var web = new Web()) {
       web.post("/users", (_, res, _) -> res.setStatus(200), BodySupplier.of(UserJSON::fromJSON));
       web.start(PORT);

@@ -16,6 +16,7 @@ import static org.testng.Assert.*;
 public class LogoutTest extends BaseOIDCTest {
   @Test
   public void logoutPath_withLogoutEndpoint_butNoIdTokenCookie_omitsIdTokenHint() throws Exception {
+    // Use case: Logging out without an ID token cookie redirects to the IdP's logout endpoint without an ID token hint.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.start(PORT);
@@ -33,6 +34,8 @@ public class LogoutTest extends BaseOIDCTest {
 
   @Test
   public void logoutPath_withLogoutEndpoint_redirectsToIdP_withAllParams() throws Exception {
+    // Use case: Logging out with an ID token cookie redirects to the IdP's logout endpoint with the post-logout
+    // redirect, client id and ID token hint.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.start(PORT);
@@ -54,10 +57,8 @@ public class LogoutTest extends BaseOIDCTest {
 
   @Test
   public void logoutPath_withoutLogoutEndpoint_clearedCookies_omitSecureFlag_overHttp() throws Exception {
-    // When original cookies are set without Secure (plain http://localhost), the cleared
-    // Set-Cookie must also omit Secure. Otherwise Safari drops the clear directive on plain
-    // HTTP and the cookies persist (logout silently fails). Regression guard against the
-    // hardcoded Secure=true that previously lived in Tools.clearCookie.
+    // Use case: When there's no IdP logout endpoint, logging out over plain HTTP clears the cookies without the Secure
+    // flag so browsers honor the clear.
     var noLogoutConfig = OIDCConfig.builder()
                                    .authorizeEndpoint(URI.create("http://localhost:9012/oauth2/authorize"))
                                    .tokenEndpoint(URI.create("http://localhost:9012/oauth2/token"))
@@ -72,6 +73,7 @@ public class LogoutTest extends BaseOIDCTest {
       web.install(noLogoutSessionEndpoints);
       web.start(PORT);
 
+      // Safari drops a clear that carries Secure over plain HTTP, which would leave the user logged in.
       HttpResponse<String> res = get("/logout", "access_token=a; id_token=i; refresh_token=r");
       for (String name : List.of("access_token", "id_token", "refresh_token", "oidc_state", "oidc_return_to")) {
         Cookie c = getCookie(res, name);
@@ -83,6 +85,8 @@ public class LogoutTest extends BaseOIDCTest {
 
   @Test
   public void logoutPath_withoutLogoutEndpoint_clearsCookies_andRedirectsToPostLogoutPage() throws Exception {
+    // Use case: When there's no IdP logout endpoint, logging out finishes locally by clearing every OIDC cookie and
+    // redirecting to the post-logout page.
     var noLogoutConfig = OIDCConfig.builder()
                                    .authorizeEndpoint(URI.create("http://localhost:9012/oauth2/authorize"))
                                    .tokenEndpoint(URI.create("http://localhost:9012/oauth2/token"))
@@ -111,6 +115,8 @@ public class LogoutTest extends BaseOIDCTest {
 
   @Test
   public void logoutReturnPath_clearedCookies_omitSecureFlag_overHttp() throws Exception {
+    // Use case: The logout return path over plain HTTP clears every OIDC cookie without the Secure flag so browsers
+    // honor the clear.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.start(PORT);
@@ -126,6 +132,8 @@ public class LogoutTest extends BaseOIDCTest {
 
   @Test
   public void logoutReturnPath_clearedCookies_setSecureFlag_whenForwardedHttps() throws Exception {
+    // Use case: Behind a proxy that forwards HTTPS, the logout return path clears every OIDC cookie with the Secure
+    // flag to match the originals.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.start(PORT);
@@ -151,6 +159,7 @@ public class LogoutTest extends BaseOIDCTest {
 
   @Test
   public void logoutReturnPath_clearsAllCookies_andRedirectsToPostLogoutPage() throws Exception {
+    // Use case: The logout return path clears every OIDC cookie and redirects to the post-logout page.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.start(PORT);
@@ -169,6 +178,7 @@ public class LogoutTest extends BaseOIDCTest {
 
   @Test
   public void logoutReturnPath_hitDirectlyWithoutCookies_succeeds() throws Exception {
+    // Use case: Hitting the logout return path directly with no cookies still redirects to the post-logout page.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.start(PORT);

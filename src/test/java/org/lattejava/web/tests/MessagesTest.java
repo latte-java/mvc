@@ -39,6 +39,7 @@ public class MessagesTest extends BaseWebTest {
 
   @Test
   public void constructor_explicitLocaleOverridesRequest() {
+    // Use case: An explicit locale passed to the constructor overrides the request's Accept-Language.
     try (var web = new Web()) {
       web.baseDir(WEB_DIR)
          .get("/admin/users/edit", (req, res) -> respond(res, new Messages(req, Locale.GERMAN).get("save")))
@@ -52,6 +53,7 @@ public class MessagesTest extends BaseWebTest {
 
   @Test
   public void constructor_rejectsNulls() {
+    // Use case: Every Messages constructor throws NullPointerException when given a null argument.
     try (var web = new Web()) {
       web.baseDir(WEB_DIR)
          .get("/", (req, res) -> {
@@ -72,7 +74,9 @@ public class MessagesTest extends BaseWebTest {
 
   @Test
   public void constructor_withoutRequest() {
-    // Same lookup rules as a request: locale chain within a level, then the parent levels
+    // Use case: Messages built from a directory, path and locale without a request resolves keys by the same locale and
+    // path rules as a request.
+    // Lookups follow the locale chain and then the parent levels
     assertEquals(new Messages(WEB_DIR, "/admin/users/edit", Locale.ENGLISH).get("save"), "Save");
     assertEquals(new Messages(WEB_DIR, "/admin/users/edit", Locale.GERMAN).get("save"), "Speichern");
     assertEquals(new Messages(WEB_DIR, "/admin/users/edit", Locale.GERMANY).get("save"), "Speichern (DE)");
@@ -108,17 +112,21 @@ public class MessagesTest extends BaseWebTest {
 
   @Test
   public void constructor_withoutRequestMatchesServer() {
+    // Use case: Messages built straight from the files gives a test the same text the server renders, for both an
+    // explicit locale and the default locale.
     try (var _ = messagesServer()) {
       // The intended use: fetch the expected text from the files and compare it to what the server rendered
       Messages german = new Messages(WEB_DIR, "/admin/users/edit", Locale.GERMAN);
       Messages defaulted = new Messages(WEB_DIR, "/admin/users/edit");
       var tester = new WebTest(PORT);
+      // A localized request matches the lookup for that locale
       tester.withHeader("Accept-Language", "de")
             .withHeader("X-Key", "save")
             .get("/admin/users/edit")
             .assertBodyAs(new StringBodyAsserter(), s -> s.equalTo(german.get("save")))
             .assertHeader("X-Title", german.get("title"))
             .reset(ResetItem.Request);
+      // A request with no Accept-Language matches the default-locale lookup and locale
       tester.withHeader("X-Key", "save")
             .get("/admin/users/edit")
             .assertBodyAs(new StringBodyAsserter(), s -> s.equalTo(defaulted.get("save")))
@@ -128,6 +136,7 @@ public class MessagesTest extends BaseWebTest {
 
   @Test
   public void find_missingReturnsNull() {
+    // Use case: find returns null for a key defined nowhere and the value for a key that is defined.
     try (var _ = messagesServer()) {
       var tester = new WebTest(PORT);
       tester.withHeader("X-Key", "nope")
@@ -142,8 +151,10 @@ public class MessagesTest extends BaseWebTest {
 
   @Test
   public void get_argumentsFormatWithMessageFormat() {
+    // Use case: Arguments are formatted with MessageFormat using the request locale's conventions.
     try (var _ = messagesServer()) {
       var tester = new WebTest(PORT);
+      // An English request formats with English conventions
       tester.withHeader("Accept-Language", "en-US")
             .withHeader("X-Key", "greeting")
             .withHeader("X-Args", "Brian")
@@ -156,6 +167,7 @@ public class MessagesTest extends BaseWebTest {
             .get("/")
             .assertBodyAs(new StringBodyAsserter(), s -> s.equalTo("Total 1,234.5"))
             .reset(ResetItem.Request);
+      // A German request formats with German conventions
       tester.withHeader("Accept-Language", "de-DE")
             .withHeader("X-Key", "greeting")
             .withHeader("X-Args", "Brian")
@@ -172,6 +184,7 @@ public class MessagesTest extends BaseWebTest {
 
   @Test
   public void get_emptyValueIsDefined() {
+    // Use case: A key with an empty value still counts as defined: find returns an empty string and has returns true.
     try (var _ = messagesServer()) {
       var tester = new WebTest(PORT);
       tester.withHeader("X-Key", "empty")
@@ -187,8 +200,11 @@ public class MessagesTest extends BaseWebTest {
 
   @Test
   public void get_localeChainWithinEachLevel() {
+    // Use case: Within each path level the lookup walks the locale chain from most to least specific, and a nearer
+    // level wins over a farther one regardless of locale.
     try (var _ = messagesServer()) {
       var tester = new WebTest(PORT);
+      // Each requested locale resolves through its chain, falling back to the root file
       tester.withHeader("Accept-Language", "en")
             .withHeader("X-Key", "save")
             .get("/admin/users/edit")
@@ -237,6 +253,8 @@ public class MessagesTest extends BaseWebTest {
 
   @Test
   public void get_missingThrows() {
+    // Use case: get on a key defined nowhere throws MissingMessageException carrying the key, with a message naming the
+    // key, path and locale.
     try (var _ = messagesServer()) {
       new WebTest(PORT).withHeader("Accept-Language", "en-US")
                        .withHeader("X-Key", "nope")
@@ -249,6 +267,8 @@ public class MessagesTest extends BaseWebTest {
 
   @Test
   public void get_noArgumentsReturnsVerbatim() {
+    // Use case: Without arguments a value skips MessageFormat and comes back verbatim, including apostrophes, braces
+    // and non-ASCII characters.
     try (var _ = messagesServer()) {
       var tester = new WebTest(PORT);
       tester.withHeader("X-Key", "apostrophe")
@@ -267,8 +287,11 @@ public class MessagesTest extends BaseWebTest {
 
   @Test
   public void get_pathHierarchy() {
+    // Use case: The request path selects the most specific bundle file, falling back to its directory's index and then
+    // the nearest parent's. Keys missing at the leaf resolve from parent levels up to the root.
     try (var _ = messagesServer()) {
       var tester = new WebTest(PORT);
+      // Each path resolves its title from the expected bundle
       tester.withHeader("X-Key", "title")
             .get("/")
             .assertBodyAs(new StringBodyAsserter(), s -> s.equalTo("Home"))
@@ -328,7 +351,8 @@ public class MessagesTest extends BaseWebTest {
 
   @Test
   public void get_pathTraversalStaysInsideDirectory() {
-    // secret.properties sits in the base directory, outside messages, and must not be reachable
+    // Use case: An encoded parent-directory segment in the request path can't reach files outside the messages
+    // directory and resolves to the root bundle.
     try (var _ = messagesServer()) {
       new WebTest(PORT).withHeader("X-Key", "title")
                        .get("/%2e%2e/secret")
@@ -338,6 +362,8 @@ public class MessagesTest extends BaseWebTest {
 
   @Test
   public void has() {
+    // Use case: has returns true for a key defined at the request's path level and false when the key exists only at a
+    // deeper level.
     try (var _ = messagesServer()) {
       var tester = new WebTest(PORT);
       tester.withHeader("X-Key", "save")
@@ -354,6 +380,7 @@ public class MessagesTest extends BaseWebTest {
 
   @Test
   public void jte() {
+    // Use case: A JTE template looks up messages in the request's locale and HTML-escapes message arguments.
     try (var web = new Web()) {
       var templates = new JTETemplates(WEB_DIR.resolve("templates"));
       web.baseDir(WEB_DIR)
@@ -369,6 +396,7 @@ public class MessagesTest extends BaseWebTest {
 
   @Test
   public void middleware() {
+    // Use case: A global middleware reads the title and locale from Messages built from the request.
     try (var _ = messagesServer()) {
       new WebTest(PORT).withHeader("Accept-Language", "de")
                        .withHeader("X-Key", "title")
@@ -381,6 +409,7 @@ public class MessagesTest extends BaseWebTest {
 
   @Test
   public void missingDirectory() {
+    // Use case: With no messages directory, has returns false and find returns null without throwing.
     try (var web = new Web()) {
       web.baseDir(WEB_DIR.resolve("nowhere"))
          .get("/", (req, res) -> {
@@ -396,8 +425,11 @@ public class MessagesTest extends BaseWebTest {
 
   @Test
   public void reload() throws IOException {
+    // Use case: Message files that change on disk while the server runs are picked up on the next request, whether
+    // modified, deleted or recreated.
     Path baseDir = Files.createTempDirectory("messages");
     try (var web = new Web()) {
+      // Write the initial bundle and serve it
       Path file = baseDir.resolve(Messages.DIRECTORY).resolve("index.properties");
       Files.createDirectories(file.getParent());
       Files.writeString(file, "title=One\n");

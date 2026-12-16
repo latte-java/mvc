@@ -16,41 +16,49 @@ import static org.testng.Assert.*;
 public class OriginChecksTest extends BaseWebTest {
   @Test(expectedExceptions = IllegalArgumentException.class)
   public void constructor_rejectsEmptyList() {
+    // Use case: An empty allowed-origins list throws IllegalArgumentException.
     new OriginChecks(List.of());
   }
 
   @Test(expectedExceptions = IllegalArgumentException.class)
   public void constructor_rejectsURIWithFragment() {
+    // Use case: An allowed origin with a fragment throws IllegalArgumentException.
     new OriginChecks(List.of(URI.create("https://example.com#frag")));
   }
 
   @Test(expectedExceptions = IllegalArgumentException.class)
   public void constructor_rejectsURIWithPath() {
+    // Use case: An allowed origin with a path throws IllegalArgumentException.
     new OriginChecks(List.of(URI.create("https://example.com/admin")));
   }
 
   @Test(expectedExceptions = IllegalArgumentException.class)
   public void constructor_rejectsURIWithQuery() {
+    // Use case: An allowed origin with a query string throws IllegalArgumentException.
     new OriginChecks(List.of(URI.create("https://example.com?x=1")));
   }
 
   @Test(expectedExceptions = IllegalArgumentException.class)
   public void constructor_rejectsURIWithUserInfo() {
+    // Use case: An allowed origin with user info throws IllegalArgumentException.
     new OriginChecks(List.of(URI.create("https://user@example.com")));
   }
 
   @Test(expectedExceptions = IllegalArgumentException.class)
   public void constructor_rejectsURIWithoutHost() {
+    // Use case: An allowed origin without a host throws IllegalArgumentException.
     new OriginChecks(List.of(URI.create("https:///path")));
   }
 
   @Test(expectedExceptions = IllegalArgumentException.class)
   public void constructor_rejectsURIWithoutScheme() {
+    // Use case: An allowed origin without a scheme throws IllegalArgumentException.
     new OriginChecks(List.of(URI.create("//example.com")));
   }
 
   @Test
   public void delete_foreignOrigin_returns403() throws Exception {
+    // Use case: A DELETE from a foreign origin is rejected with 403 before it reaches the handler.
     try (var web = new Web()) {
       web.install(new OriginChecks());
       web.delete("/x", (_, res) -> res.setStatus(201));
@@ -63,6 +71,8 @@ public class OriginChecksTest extends BaseWebTest {
 
   @Test
   public void get_foreignOrigin_skipsCheck() throws Exception {
+    // Use case: GET is a safe method, so a request from a foreign origin reaches the handler even when an Origin is
+    // required.
     try (var web = new Web()) {
       web.install(new OriginChecks(true));
       web.get("/x", (_, res) -> res.setStatus(201));
@@ -75,6 +85,8 @@ public class OriginChecksTest extends BaseWebTest {
 
   @Test
   public void head_foreignOrigin_skipsCheck() throws Exception {
+    // Use case: HEAD is a safe method, so a request from a foreign origin reaches the handler even when an Origin is
+    // required.
     try (var web = new Web()) {
       web.install(new OriginChecks(true));
       web.get("/x", (_, res) -> res.setStatus(201));
@@ -87,6 +99,8 @@ public class OriginChecksTest extends BaseWebTest {
 
   @Test
   public void options_foreignOrigin_skipsCheck() throws Exception {
+    // Use case: OPTIONS is a safe method, so a request from a foreign origin reaches the handler even when an Origin is
+    // required.
     try (var web = new Web()) {
       web.install(new OriginChecks(true));
       web.options("/x", (_, res) -> res.setStatus(201));
@@ -99,6 +113,7 @@ public class OriginChecksTest extends BaseWebTest {
 
   @Test
   public void patch_foreignOrigin_returns403() throws Exception {
+    // Use case: A PATCH from a foreign origin is rejected with 403.
     try (var web = new Web()) {
       web.install(new OriginChecks());
       web.patch("/x", (_, res) -> res.setStatus(201));
@@ -111,6 +126,8 @@ public class OriginChecksTest extends BaseWebTest {
 
   @Test
   public void post_autoDerive_withXForwardedHost_passesThrough() throws Exception {
+    // Use case: Behind a proxy the allowed origin comes from the forwarded host and scheme, so a POST from the public
+    // origin passes.
     try (var web = new Web()) {
       web.install(new OriginChecks());
       web.post("/x", (_, res) -> res.setStatus(201));
@@ -132,6 +149,7 @@ public class OriginChecksTest extends BaseWebTest {
 
   @Test
   public void post_foreignOrigin_autoDerive_returns403() throws Exception {
+    // Use case: With no configured origins, a POST from an origin other than the request's own is rejected with 403.
     try (var web = new Web()) {
       web.install(new OriginChecks());
       web.post("/x", (_, res) -> res.setStatus(201));
@@ -144,6 +162,7 @@ public class OriginChecksTest extends BaseWebTest {
 
   @Test
   public void post_foreignOrigin_explicitList_returns403() throws Exception {
+    // Use case: A POST from an origin missing from the explicit allowed list is rejected with 403.
     try (var web = new Web()) {
       web.install(new OriginChecks(List.of(URI.create("https://foo.example.com"))));
       web.post("/x", (_, res) -> res.setStatus(201));
@@ -156,6 +175,7 @@ public class OriginChecksTest extends BaseWebTest {
 
   @Test
   public void post_malformedOrigin_returns403() throws Exception {
+    // Use case: A POST whose Origin can't be parsed as a URL is rejected with 403.
     try (var web = new Web()) {
       web.install(new OriginChecks());
       web.post("/x", (_, res) -> res.setStatus(201));
@@ -168,6 +188,7 @@ public class OriginChecksTest extends BaseWebTest {
 
   @Test
   public void post_matchingOrigin_autoDerive_passesThrough() throws Exception {
+    // Use case: With no configured origins, a POST from the server's own origin reaches the handler.
     try (var web = new Web()) {
       web.install(new OriginChecks());
       web.post("/x", (_, res) -> res.setStatus(201));
@@ -180,6 +201,7 @@ public class OriginChecksTest extends BaseWebTest {
 
   @Test
   public void post_matchingOrigin_explicitList_passesThrough() throws Exception {
+    // Use case: A POST from any origin on the explicit allowed list reaches the handler.
     try (var web = new Web()) {
       web.install(new OriginChecks(List.of(
           URI.create("https://foo.example.com"),
@@ -197,6 +219,7 @@ public class OriginChecksTest extends BaseWebTest {
 
   @Test
   public void post_noOrigin_requireOriginFalse_passesThrough() throws Exception {
+    // Use case: With requireOrigin off by default, a POST without an Origin header reaches the handler.
     try (var web = new Web()) {
       web.install(new OriginChecks());
       web.post("/x", (_, res) -> res.setStatus(201));
@@ -209,6 +232,7 @@ public class OriginChecksTest extends BaseWebTest {
 
   @Test
   public void post_noOrigin_requireOriginTrue_returns403() throws Exception {
+    // Use case: With requireOrigin on, a POST without an Origin header is rejected with 403.
     try (var web = new Web()) {
       web.install(new OriginChecks(true));
       web.post("/x", (_, res) -> res.setStatus(201));
@@ -221,6 +245,8 @@ public class OriginChecksTest extends BaseWebTest {
 
   @Test
   public void post_normalization_caseAndTrailingSlashAndDefaultPort() throws Exception {
+    // Use case: Origins are normalized before comparison, so differences in case, a trailing slash or an explicit
+    // default port still match.
     try (var web = new Web()) {
       web.install(new OriginChecks(List.of(URI.create("https://example.com"))));
       web.post("/x", (_, res) -> res.setStatus(201));
@@ -237,6 +263,7 @@ public class OriginChecksTest extends BaseWebTest {
 
   @Test
   public void post_originNullLiteral_returns403() throws Exception {
+    // Use case: The literal null Origin that browsers send for opaque origins is rejected with 403.
     try (var web = new Web()) {
       web.install(new OriginChecks());
       web.post("/x", (_, res) -> res.setStatus(201));
@@ -249,6 +276,7 @@ public class OriginChecksTest extends BaseWebTest {
 
   @Test
   public void put_foreignOrigin_returns403() throws Exception {
+    // Use case: A PUT from a foreign origin is rejected with 403.
     try (var web = new Web()) {
       web.install(new OriginChecks());
       web.put("/x", (_, res) -> res.setStatus(201));

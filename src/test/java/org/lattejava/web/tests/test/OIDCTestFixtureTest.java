@@ -37,6 +37,8 @@ public class OIDCTestFixtureTest extends BaseWebTest {
 
   @Test
   public void login_populatesAuthCookies() throws Exception {
+    // Use case: Logging in through the fixture against FusionAuth leaves non-blank access, ID and refresh token cookies
+    // in the WebTest cookie jar.
     var webTest = new WebTest(PORT);
     var fixture = new OIDCTestFixture(webTest, oidcConfig);
 
@@ -56,7 +58,10 @@ public class OIDCTestFixtureTest extends BaseWebTest {
 
   @Test
   public void login_thenRequestProtectedRoute_succeeds() throws Exception {
+    // Use case: After the fixture logs in, the same WebTest can call a route behind SSR authentication and gets 200
+    // with the user's ID as the body.
     try (var web = new Web()) {
+      // Serve the session endpoints and a protected route that returns the current user.
       web.install(sessionEndpoints);
       web.prefix("/protected", p -> {
         p.install(ssr.authenticated());
@@ -72,6 +77,7 @@ public class OIDCTestFixtureTest extends BaseWebTest {
 
       fixture.login(FusionAuthFixture.USER_EMAIL, FusionAuthFixture.DEFAULT_PASSWORD);
 
+      // The cookies from the login authenticate the request to the protected route.
       webTest.get("/protected/me")
              .assertStatus(200)
              .assertBodyAs(new StringBodyAsserter(), s -> s.equalTo(FusionAuthFixture.STANDARD_USER_ID));
@@ -80,6 +86,7 @@ public class OIDCTestFixtureTest extends BaseWebTest {
 
   @Test
   public void logout_removesAuthCookies() throws Exception {
+    // Use case: Logging out through the fixture after a login removes the access, ID and refresh token cookies.
     var webTest = new WebTest(PORT);
     var fixture = new OIDCTestFixture(webTest, oidcConfig);
 

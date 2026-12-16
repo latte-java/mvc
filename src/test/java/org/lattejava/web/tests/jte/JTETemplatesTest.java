@@ -16,6 +16,8 @@ import static org.testng.Assert.*;
 public class JTETemplatesTest extends BaseWebTest {
   @Test
   public void multipleModels() throws Exception {
+    // Use case: With no template name, html() resolves the template from the request path and passes each map entry as
+    // a template parameter.
     try (var web = new Web()) {
       var templates = new JTETemplates(Path.of("src/test/jte"));
       var model = new Model("One");
@@ -36,6 +38,8 @@ public class JTETemplatesTest extends BaseWebTest {
 
   @Test
   public void namedTemplate_multipleModels() throws Exception {
+    // Use case: html() with a template name renders that template regardless of the request path, with each map entry
+    // as a parameter.
     try (var web = new Web()) {
       var templates = new JTETemplates(Path.of("src/test/jte"));
       var model = new Model("One");
@@ -56,6 +60,7 @@ public class JTETemplatesTest extends BaseWebTest {
 
   @Test
   public void namedTemplate_singleModel() throws Exception {
+    // Use case: html() with a template name and a single object renders that template with the object as the model.
     try (var web = new Web()) {
       var templates = new JTETemplates(Path.of("src/test/jte"));
       var model = new Model("Test");
@@ -69,6 +74,7 @@ public class JTETemplatesTest extends BaseWebTest {
 
   @Test
   public void noModel() throws Exception {
+    // Use case: As a handler reference, html() renders the template resolved from the request path with no parameters.
     try (var web = new Web()) {
       var templates = new JTETemplates(Path.of("src/test/jte"));
       web.get("/", templates::html);
@@ -81,6 +87,8 @@ public class JTETemplatesTest extends BaseWebTest {
 
   @Test
   public void render_multipleModels() {
+    // Use case: render() with a template name and a map returns the output as a String, with each map entry as a
+    // template parameter.
     var templates = new JTETemplates(Path.of("src/test/jte"));
     var model1 = new Model("One");
     var model2 = new Model("Two");
@@ -95,6 +103,7 @@ public class JTETemplatesTest extends BaseWebTest {
 
   @Test
   public void render_noModel() {
+    // Use case: render() with only a template name returns the template rendered with no parameters.
     var templates = new JTETemplates(Path.of("src/test/jte"));
     String result = templates.render("index.jte");
     assertEquals(result, "Template");
@@ -102,6 +111,7 @@ public class JTETemplatesTest extends BaseWebTest {
 
   @Test
   public void render_singleModel() {
+    // Use case: render() with a template name and a single object returns the output with the object as the model.
     var templates = new JTETemplates(Path.of("src/test/jte"));
     var model = new Model("Test");
     String result = templates.render("named-template.jte", model);
@@ -110,6 +120,8 @@ public class JTETemplatesTest extends BaseWebTest {
 
   @Test
   public void singleModel() throws Exception {
+    // Use case: With no template name, html() resolves the template from the request path and passes the object as the
+    // model parameter.
     try (var web = new Web()) {
       var templates = new JTETemplates(Path.of("src/test/jte"));
       var model = new Model("Test");

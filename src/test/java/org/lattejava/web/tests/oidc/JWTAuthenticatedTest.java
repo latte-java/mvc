@@ -16,6 +16,8 @@ import static org.testng.Assert.*;
 public class JWTAuthenticatedTest extends BaseOIDCTest {
   @Test
   public void invalidAccessToken_invalidRefreshToken_clearsAuthCookies_returns401() throws Exception {
+    // Use case: A SPA request with invalid access and refresh tokens returns 401 without a redirect and clears the
+    // token cookies.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.prefix("/api", p -> {
@@ -39,6 +41,7 @@ public class JWTAuthenticatedTest extends BaseOIDCTest {
 
   @Test
   public void noAccessTokenCookie_returns401() throws Exception {
+    // Use case: A SPA request with no cookies returns 401 without a redirect or a return-to cookie.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.prefix("/api", p -> {
@@ -56,6 +59,7 @@ public class JWTAuthenticatedTest extends BaseOIDCTest {
 
   @Test
   public void validAccessToken_callsHandler_withTranslatedUser() throws Exception {
+    // Use case: A valid access token cookie reaches the handler, which can read the user translated from the JWT.
     String accessToken = FIXTURE.login(USER_EMAIL, DEFAULT_PASSWORD).accessToken();
 
     try (var web = new Web()) {
@@ -85,6 +89,8 @@ public class JWTAuthenticatedTest extends BaseOIDCTest {
 
   @Test
   public void validRefreshToken_refreshSucceeds_callsHandler() throws Exception {
+    // Use case: An invalid access token with a valid refresh token is refreshed, the handler runs, and a new access
+    // token cookie is set.
     Tokens tokens = FIXTURE.login(USER_EMAIL, DEFAULT_PASSWORD);
     assertNotNull(tokens.refreshToken());
 
