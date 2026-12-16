@@ -8,6 +8,7 @@ import module java.base;
 import module org.lattejava.web;
 import module org.testng;
 
+import static org.lattejava.web.tests.oidc.FusionAuthFixture.*;
 import static org.testng.Assert.*;
 
 public class OIDCConfigTest {
@@ -35,10 +36,10 @@ public class OIDCConfigTest {
                            .clientSecret("secret")
                            .build();
 
-    assertEquals(config.authorizeEndpoint(), URI.create("http://localhost:9012/oauth2/authorize"));
-    assertEquals(config.jwksEndpoint(), URI.create("http://localhost:9012/.well-known/jwks.json"));
-    assertEquals(config.logoutEndpoint(), URI.create("http://localhost:9012/oauth2/logout"));
-    assertEquals(config.tokenEndpoint(), URI.create("http://localhost:9012/oauth2/token"));
+    assertEquals(config.authorizeEndpoint(), URI.create(FA_BASE_URL + "/oauth2/authorize/" + STANDARD_TENANT_ID));
+    assertEquals(config.jwksEndpoint(), URI.create(FA_BASE_URL + "/.well-known/jwks.json"));
+    assertEquals(config.logoutEndpoint(), URI.create(FA_BASE_URL + "/oauth2/logout/" + STANDARD_TENANT_ID));
+    assertEquals(config.tokenEndpoint(), URI.create(FA_BASE_URL + "/oauth2/token/" + STANDARD_TENANT_ID));
 
     assertEquals(config.scopes(), List.of("openid", "profile", "email", "offline_access"));
     assertTrue(config.validateAccessToken());
