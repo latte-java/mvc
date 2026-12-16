@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `WebTest.buildURI` appends URL parameters to a query string already in the path. `get("/search?id=7")` with `withURLParameter("k", "v")` used to send `/search?id=7?k=v`, and now sends `/search?id=7&k=v`.
+- `StaticResources` serves only files inside its subdirectory. A request path with dot segments that resolved to another directory under `baseDir` was served, and now returns 404.
+- `install` on a prefix that has a path parameter, such as `web.prefix("/orgs/{org}", org -> org.install(auth))`, throws `IllegalArgumentException`. Middleware installed there was accepted and never ran. Install it on a literal prefix or pass it to each route.
+- The OIDC login uses a PKCE code verifier that is separate from the `state` value and is kept only in the state cookie, as `state.verifier`. The verifier used to be the `state`, which is sent in the authorize and callback URLs.
+- Token and introspection requests to the identity provider fail after 10 seconds. A provider that accepted the connection and never answered held the request open indefinitely.
+- `Messages` caches only message files that exist, keyed by their resolved path. Lookups for missing files, and for the same file reached through different request paths, were each cached, so the cache grew with the paths requested.
 
 ## [0.12.1] - 2026-12-05
 
