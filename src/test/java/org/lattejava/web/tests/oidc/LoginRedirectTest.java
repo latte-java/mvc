@@ -79,6 +79,23 @@ public class LoginRedirectTest extends BaseOIDCTest {
   }
 
   @Test
+  public void loginPath_doesNotSetReturnToCookie_forCharactersBrowsersRewrite() throws Exception {
+    // Use case: A return-to path holding a control character or a backslash is ignored and no return-to cookie is set.
+    // Browsers drop tabs and newlines and turn backslashes into slashes, which makes such a path a URL for another
+    // host.
+    try (var web = new Web()) {
+      web.install(sessionEndpoints);
+      web.start(PORT);
+
+      for (String evil : List.of("/\t/evil.com/path", "/\n/evil.com/path", "/\r/evil.com/path", "/\\evil.com/path", "/a/..\\..\\evil.com")) {
+        HttpResponse<String> res = get("/login?return_to=" + URLEncoder.encode(evil, StandardCharsets.UTF_8), null);
+        assertEquals(res.statusCode(), 302);
+        assertNull(getCookie(res, "oidc_return_to"), "Expected no oidc_return_to cookie for [" + URLEncoder.encode(evil, StandardCharsets.UTF_8) + "]");
+      }
+    }
+  }
+
+  @Test
   public void loginPath_doesNotSetReturnToCookie_forProtocolRelativeURL() throws Exception {
     // Use case: A protocol-relative return-to URL is ignored and no return-to cookie is set, which prevents an open
     // redirect.

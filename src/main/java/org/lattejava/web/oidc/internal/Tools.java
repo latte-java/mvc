@@ -113,6 +113,33 @@ public class Tools {
   }
 
   /**
+   * Determines if a return-to value keeps the browser on this application. A safe value is a path that starts with a
+   * single slash, optionally preceded by this request's own base URL. Control characters and backslashes are rejected
+   * anywhere in the value because browsers drop or rewrite them when they parse a URL, which can turn a path into a
+   * URL for another host.
+   *
+   * @param req   The request, used for the application's base URL.
+   * @param value The return-to value, which may be {@code null}.
+   * @return {@code true} if the browser can be redirected to the value.
+   */
+  public static boolean isSafeReturnTo(HTTPRequest req, String value) {
+    if (value == null || value.isBlank()) {
+      return false;
+    }
+
+    for (int i = 0; i < value.length(); i++) {
+      char c = value.charAt(i);
+      if (c < 0x20 || c == 0x7F || c == '\\') {
+        return false;
+      }
+    }
+
+    String baseURL = req.getBaseURL();
+    String path = value.startsWith(baseURL) ? value.substring(baseURL.length()) : value;
+    return path.startsWith("/") && !path.startsWith("//");
+  }
+
+  /**
    * Converts the claims of an RFC 7662 introspection response to a {@link JWT}, mapping each property to a claim. Used
    * to build the bound JWT when the access token is opaque and cannot be decoded locally.
    *

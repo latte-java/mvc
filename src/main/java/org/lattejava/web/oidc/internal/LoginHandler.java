@@ -35,7 +35,7 @@ public class LoginHandler implements Handler {
     Tools.addTransientCookie(req, res, browser.stateCookieName(), state + "." + codeVerifier);
 
     String returnTo = req.getURLParameter("return_to");
-    if (isSafeReturnTo(returnTo)) {
+    if (Tools.isSafeReturnTo(req, returnTo)) {
       Tools.addTransientCookie(req, res, browser.returnToCookieName(), returnTo);
     }
 
@@ -62,17 +62,5 @@ public class LoginHandler implements Handler {
     byte[] buffer = new byte[bytes];
     RANDOM.nextBytes(buffer);
     return HexFormat.of().formatHex(buffer);
-  }
-
-  private static boolean isSafeReturnTo(String value) {
-    if (value == null || value.isBlank()) {
-      return false;
-    }
-
-    if (!value.startsWith("/")) {
-      return false;
-    }
-
-    return !value.startsWith("//") && !value.startsWith("/\\");
   }
 }

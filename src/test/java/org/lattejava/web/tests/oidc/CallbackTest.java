@@ -203,6 +203,26 @@ public class CallbackTest extends BaseOIDCTest {
   }
 
   @Test
+  public void successfulCodeExchange_ignoresReturnToCookieForAnotherHost() throws Exception {
+    // Use case: A successful code exchange whose return-to cookie names another host, or a host that only starts with
+    // this application's base URL, redirects to the default landing page instead.
+    try (var web = new Web()) {
+      web.install(sessionEndpoints);
+      web.start(PORT);
+
+      for (String evil : List.of("https://evil.example/phish", "//evil.example/phish", BASE_URL + ".evil.example/phish", BASE_URL + "@evil.example/phish")) {
+        var auth = FIXTURE.fetchAuthorizationCode(USER_EMAIL, DEFAULT_PASSWORD, BASE_URL + "/oidc/return");
+
+        HttpResponse<String> res = get("/oidc/return?code=" + auth.code() + "&state=" + auth.state(),
+            "oidc_state=" + auth.state() + "; oidc_return_to=" + evil);
+        assertEquals(res.statusCode(), 302);
+        assertEquals(res.headers().firstValue("Location").orElse(null), "/", "Unexpected redirect for [" + evil + "]");
+        assertAuthCookies(res);
+      }
+    }
+  }
+
+  @Test
   public void successfulCodeExchange_redirectsToReturnToCookie_whenSet() throws Exception {
     // Use case: A successful code exchange sets the auth cookies and redirects to the URL saved in the return-to
     // cookie.

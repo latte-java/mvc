@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `install` on a prefix that has a path parameter, such as `web.prefix("/orgs/{org}", org -> org.install(auth))`, throws `IllegalArgumentException`. Middleware installed there was accepted and never ran. Install it on a literal prefix or pass it to each route.
 - The OIDC login uses a PKCE code verifier that is separate from the `state` value and is kept only in the state cookie, as `state.verifier`. The verifier used to be the `state`, which is sent in the authorize and callback URLs.
 - Token and introspection requests to the identity provider fail after 10 seconds. A provider that accepted the connection and never answered held the request open indefinitely.
+- The OIDC login validates the return-to value more strictly, and the callback validates it again before redirecting. A value is used only when it is a path starting with a single `/`, optionally preceded by the application's own base URL, with no control characters or backslashes. Before, `/login?return_to=` accepted a path containing a tab, which browsers read as a URL for another host, and the callback redirected to whatever the return-to cookie held.
 - `Messages` caches only message files that exist, keyed by their resolved path. Lookups for missing files, and for the same file reached through different request paths, were each cached, so the cache grew with the paths requested.
 
 ## [0.12.1] - 2026-12-05

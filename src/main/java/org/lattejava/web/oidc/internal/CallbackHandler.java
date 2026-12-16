@@ -97,7 +97,8 @@ public class CallbackHandler implements Handler {
     Tools.clearCookie(req, res, browser.stateCookieName());
     Tools.clearCookie(req, res, browser.returnToCookieName());
 
-    res.sendRedirect(returnTo != null && !returnTo.isBlank() ? returnTo : browser.postLoginPage());
+    // The cookie is not proof of where the value came from, so it is checked again before it is used
+    res.sendRedirect(Tools.isSafeReturnTo(req, returnTo) ? returnTo : browser.postLoginPage());
   }
 
   private Tools.TokenEndpointResponse exchangeCode(String code, URI redirectURI, String codeVerifier)
