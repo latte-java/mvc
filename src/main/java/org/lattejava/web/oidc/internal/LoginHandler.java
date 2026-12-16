@@ -27,12 +27,12 @@ public class LoginHandler implements Handler {
 
   @Override
   public void handle(HTTPRequest req, HTTPResponse res) throws Exception {
-    byte[] stateBytes = new byte[22]; // 22 bytes -> 44 hex chars; 128 bits of entropy; satisfies PKCE's >=43-char rule
-    RANDOM.nextBytes(stateBytes);
-    String state = HexFormat.of().formatHex(stateBytes);
-    String codeChallenge = Tools.computeCodeChallenge(state);
+    // The state travels in URLs. The PKCE verifier must not, so it is a separate value kept only in the cookie.
+    String state = randomHex(16);
+    String codeVerifier = randomHex(32); // 64 hex chars; PKCE requires 43 to 128
+    String codeChallenge = Tools.computeCodeChallenge(codeVerifier);
 
-    Tools.addTransientCookie(req, res, browser.stateCookieName(), state);
+    Tools.addTransientCookie(req, res, browser.stateCookieName(), state + "." + codeVerifier);
 
     String returnTo = req.getURLParameter("return_to");
     if (isSafeReturnTo(returnTo)) {
@@ -56,6 +56,12 @@ public class LoginHandler implements Handler {
     }
 
     res.sendRedirect(url.toString());
+  }
+
+  private static String randomHex(int bytes) {
+    byte[] buffer = new byte[bytes];
+    RANDOM.nextBytes(buffer);
+    return HexFormat.of().formatHex(buffer);
   }
 
   private static boolean isSafeReturnTo(String value) {

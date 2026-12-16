@@ -48,6 +48,44 @@ public class CallbackTest extends BaseOIDCTest {
     assertEquals(params.get("oidc_error_description"), expectedDescription);
   }
 
+  /**
+   * Starts a login at the app, signs in at FusionAuth with the authorize URL the app produced, and returns what the
+   * browser would hold when FusionAuth redirects back.
+   */
+  private static BrowserLogin loginAtIdP() throws Exception {
+    HttpResponse<String> login = get("/login", null);
+    URI authorize = URI.create(login.headers().firstValue("Location").orElseThrow());
+    Map<String, String> form = new LinkedHashMap<>(parseQuery(authorize.getRawQuery()));
+    form.put("loginId", USER_EMAIL);
+    form.put("password", DEFAULT_PASSWORD);
+    String body = form.entrySet()
+                      .stream()
+                      .map(e -> e.getKey() + "=" + URLEncoder.encode(e.getValue(), StandardCharsets.UTF_8))
+                      .collect(Collectors.joining("&"));
+
+    try (HttpClient client = HttpClient.newBuilder()
+                                       .cookieHandler(new CookieManager())
+                                       .followRedirects(HttpClient.Redirect.NEVER)
+                                       .build()) {
+      URI current = URI.create(authorize.toString().substring(0, authorize.toString().indexOf('?')));
+      HttpResponse<String> res = client.send(HttpRequest.newBuilder(current)
+                                                        .header("Content-Type", "application/x-www-form-urlencoded")
+                                                        .POST(HttpRequest.BodyPublishers.ofString(body))
+                                                        .build(), HttpResponse.BodyHandlers.ofString());
+      for (int i = 0; i < 10 && res.statusCode() / 100 == 3; i++) {
+        current = current.resolve(res.headers().firstValue("Location").orElseThrow());
+        if (current.toString().startsWith(BASE_URL + "/oidc/return")) {
+          Map<String, String> params = parseQuery(current.getRawQuery());
+          return new BrowserLogin(params.get("code"), params.get("state"), getCookie(login, "oidc_state").getValue());
+        }
+
+        res = client.send(HttpRequest.newBuilder(current).GET().build(), HttpResponse.BodyHandlers.ofString());
+      }
+
+      throw new IllegalStateException("The login did not return to the app. The last status was [" + res.statusCode() + "] at [" + current + "]");
+    }
+  }
+
   @Test
   public void blankCode_redirectsToLandingWithOIDCError() throws Exception {
     // Use case: A callback with a valid state but an empty code redirects to the landing page with a missing-code
@@ -77,6 +115,51 @@ public class CallbackTest extends BaseOIDCTest {
         Cookie c = getCookie(res, name);
         assertNotNull(c, "Expected clear-cookie for [" + name + "]");
         assertEquals(c.getMaxAge(), Long.valueOf(0L), "Expected Max-Age=0 for [" + name + "]");
+      }
+    }
+  }
+
+  @Test
+  public void loginThroughApp_callbackExchangesCodeWithCookieVerifier() throws Exception {
+    // Use case: A login that starts at the app's login path and returns from the IdP completes, because the callback
+    // sends the PKCE verifier from the state cookie.
+    try (var web = new Web()) {
+      web.install(sessionEndpoints);
+      web.start(PORT);
+
+      BrowserLogin login = loginAtIdP();
+      HttpResponse<String> res = get("/oidc/return?code=" + login.code() + "&state=" + login.state(),
+          "oidc_state=" + login.stateCookie());
+      assertEquals(res.statusCode(), 302);
+      assertEquals(res.headers().firstValue("Location").orElse(null), "/");
+
+      assertAuthCookies(res);
+    }
+  }
+
+  @Test
+  public void loginThroughApp_callbackURLAloneCannotRedeemCode() throws Exception {
+    // Use case: Someone who sees the callback URL, and so holds the code and the state, cannot redeem the code even
+    // with the client secret, because the PKCE verifier is not the state.
+    try (var web = new Web()) {
+      web.install(sessionEndpoints);
+      web.start(PORT);
+
+      BrowserLogin login = loginAtIdP();
+      String form = "grant_type=authorization_code"
+          + "&code=" + URLEncoder.encode(login.code(), StandardCharsets.UTF_8)
+          + "&redirect_uri=" + URLEncoder.encode(BASE_URL + "/oidc/return", StandardCharsets.UTF_8)
+          + "&code_verifier=" + login.state();
+      String basic = Base64.getEncoder().encodeToString((STANDARD_APP_ID + ":" + STANDARD_APP_SECRET).getBytes(StandardCharsets.UTF_8));
+      try (HttpClient client = HttpClient.newHttpClient()) {
+        HttpResponse<String> token = client.send(
+            HttpRequest.newBuilder(URI.create(STANDARD_ISSUER.replace("/" + STANDARD_TENANT_ID, "") + "/oauth2/token"))
+                       .header("Authorization", "Basic " + basic)
+                       .header("Content-Type", "application/x-www-form-urlencoded")
+                       .POST(HttpRequest.BodyPublishers.ofString(form))
+                       .build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(token.statusCode(), 400);
+        assertFalse(token.body().contains("access_token"), "The token endpoint issued tokens");
       }
     }
   }
@@ -223,5 +306,8 @@ public class CallbackTest extends BaseOIDCTest {
         assertOIDCErrorRedirect(res, "token_exchange_failed", "Token exchange failed");
       }
     }
+  }
+
+  private record BrowserLogin(String code, String state, String stateCookie) {
   }
 }

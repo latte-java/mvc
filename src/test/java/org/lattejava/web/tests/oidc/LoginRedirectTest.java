@@ -14,26 +14,37 @@ import static org.lattejava.web.tests.oidc.FusionAuthFixture.*;
 import static org.testng.Assert.*;
 
 public class LoginRedirectTest extends BaseOIDCTest {
+  private static String sha256(String value) throws Exception {
+    byte[] digest = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+    return Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
+  }
+
   @Test
-  public void authorizeURL_codeChallenge_matchesSHA256OfState() throws Exception {
-    // Use case: The login redirect's PKCE code challenge is the base64url SHA-256 digest of the state cookie value.
+  public void authorizeURL_codeChallenge_matchesSHA256OfCookieVerifier() throws Exception {
+    // Use case: The login redirect's PKCE code challenge is the base64url SHA-256 digest of a verifier that is stored
+    // only in the state cookie. The state sent in the URL is a different value and does not produce the challenge.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.start(PORT);
 
       HttpResponse<String> res = get("/login", null);
-      Cookie state = getCookie(res, "oidc_state");
-      assertNotNull(state, "Expected oidc_state cookie");
+      Cookie cookie = getCookie(res, "oidc_state");
+      assertNotNull(cookie, "Expected oidc_state cookie");
 
       String location = res.headers().firstValue("Location").orElseThrow();
       Map<String, String> params = parseQuery(URI.create(location).getRawQuery());
+      String state = params.get("state");
       String challenge = params.get("code_challenge");
       assertNotNull(challenge);
 
-      // Recompute the expected challenge from the state cookie.
-      byte[] digest = MessageDigest.getInstance("SHA-256").digest(state.getValue().getBytes(StandardCharsets.UTF_8));
-      String expected = Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
-      assertEquals(challenge, expected);
+      // The cookie is the state followed by the verifier
+      assertTrue(cookie.getValue().startsWith(state + "."), "Unexpected cookie [" + cookie.getValue() + "]");
+      String verifier = cookie.getValue().substring(state.length() + 1);
+      assertTrue(verifier.matches("[0-9a-f]{64}"), "Unexpected verifier [" + verifier + "]");
+      assertFalse(location.contains(verifier), "The verifier must not appear in the authorize URL");
+
+      assertEquals(challenge, sha256(verifier));
+      assertNotEquals(challenge, sha256(state));
     }
   }
 
@@ -125,8 +136,8 @@ public class LoginRedirectTest extends BaseOIDCTest {
   }
 
   @Test
-  public void loginPath_setsStateCookie_with44HexCharsAndTransientAttributes() throws Exception {
-    // Use case: The login path sets a random hex state cookie that's HttpOnly, SameSite=Strict and lasts only for the
+  public void loginPath_setsStateCookie_withHexValuesAndTransientAttributes() throws Exception {
+    // Use case: The login path sets a state cookie of two random hex values that's HttpOnly, SameSite=Strict and lasts only for the
     // browser session.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
@@ -137,8 +148,7 @@ public class LoginRedirectTest extends BaseOIDCTest {
       assertNotNull(state, "Expected oidc_state cookie");
 
       String value = state.getValue();
-      assertEquals(value.length(), 44, "Expected 44 hex chars, got [" + value + "]");
-      assertTrue(value.matches("[0-9a-f]+"), "State value not hex: [" + value + "]");
+      assertTrue(value.matches("[0-9a-f]{32}\\.[0-9a-f]{64}"), "Unexpected state cookie value [" + value + "]");
 
       assertTrue(state.isHttpOnly(), "Expected HttpOnly");
       assertEquals(state.getSameSite(), Cookie.SameSite.Strict);

@@ -11,7 +11,7 @@ import module org.lattejava.web;
 
 /**
  * Handles the IdP's redirect back to the app after the authorization code grant. Checks the state, exchanges the code
- * using the state as the PKCE verifier, verifies the returned tokens, writes them through the token writer, and
+ * using the PKCE verifier from the state cookie, verifies the returned tokens, writes them through the token writer, and
  * redirects to the return-to URL or the post-login page. Any failure clears credentials and redirects to the error page
  * with {@code oidc_error} and {@code oidc_error_description} query parameters.
  *
@@ -37,8 +37,12 @@ public class CallbackHandler implements Handler {
       return;
     }
 
+    // The cookie holds the state and the PKCE verifier as [state.verifier]. A cookie with no verifier is a state that
+    // is also the verifier, which is what OIDCTestFixture and logins started before an upgrade use.
     String queryState = req.getURLParameter("state");
-    String cookieState = Tools.readCookie(req, browser.stateCookieName());
+    String cookie = Tools.readCookie(req, browser.stateCookieName());
+    int dot = cookie == null ? -1 : cookie.indexOf('.');
+    String cookieState = dot < 0 ? cookie : cookie.substring(0, dot);
     if (queryState == null || !queryState.equals(cookieState)) {
       redirectError(req, res, "invalid_state", "Invalid state");
       return;
@@ -53,7 +57,7 @@ public class CallbackHandler implements Handler {
     URI redirectURI = URI.create(req.getBaseURL() + browser.callbackPath());
     Tools.TokenEndpointResponse tok;
     try {
-      tok = exchangeCode(code, redirectURI, cookieState);
+      tok = exchangeCode(code, redirectURI, cookie.substring(dot + 1));
     } catch (Exception e) {
       redirectError(req, res, "token_exchange_failed", "Token exchange failed");
       return;
