@@ -108,7 +108,9 @@ public class MiddlewareTest extends BaseWebTest {
   }
 
   @Test
-  public void middleware_executionOrder_globalThenPerRoute() throws Exception {
+  public void middleware_executionOrder_globalInstalledAfterRoute() throws Exception {
+    // Use case: The route and its per-route middlewares are registered first and the global middlewares are installed
+    // afterward. The globals still run first, in install order, then the per-route middlewares, then the handler.
     try (var web = new Web()) {
       var order = new java.util.ArrayList<String>();
       web.get("/test",
@@ -141,9 +143,19 @@ public class MiddlewareTest extends BaseWebTest {
   }
 
   @Test
-  public void middleware_executionOrder_perRouteThenGlobal() throws Exception {
+  public void middleware_executionOrder_globalInstalledBeforeRoute() throws Exception {
+    // Use case: The global middlewares are installed first and the route with its per-route middlewares is registered
+    // afterward. The globals run first, in install order, then the per-route middlewares, then the handler.
     try (var web = new Web()) {
       var order = new java.util.ArrayList<String>();
+      web.install((req, res, chain) -> {
+        order.add("g1");
+        chain.next(req, res);
+      });
+      web.install((req, res, chain) -> {
+        order.add("g2");
+        chain.next(req, res);
+      });
       web.get("/test",
           (_, res) -> {
             order.add("handler");
@@ -158,14 +170,6 @@ public class MiddlewareTest extends BaseWebTest {
             chain.next(req, res);
           }
       );
-      web.install((req, res, chain) -> {
-        order.add("g1");
-        chain.next(req, res);
-      });
-      web.install((req, res, chain) -> {
-        order.add("g2");
-        chain.next(req, res);
-      });
       web.start(PORT);
 
       send("GET", "/test");

@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Cookies` gives names with a cookie prefix the attributes browsers require. A `__Secure-` or `__Http-` cookie is always written with `Secure`. A `__Host-` or `__Host-Http-` cookie is always written with `Secure` and `Path=/` and without a `Domain`. Before, `Secure` followed the request scheme, so a prefixed cookie written on a plain-HTTP request was dropped by browsers. Asking for a conflicting attribute, including `httpOnly(false)` on `__Http-` or `__Host-Http-`, throws `IllegalStateException`. The `Cookies` Javadoc says when to use each prefix and which browsers enforce it.
 - `OIDCTestFixture` fills the `WebTest` cookie jar with the cookies that `BrowserSettings.tokenWriter()` writes, and `logout()` removes the ones it clears. The jar now holds the application's configured cookie names and attributes. A fixture given a `TokenWriter` that writes no cookies no longer adds `access_token`, `id_token` and `refresh_token` cookies.
 
+### Fixed
+
+- `WebTest.buildURI` appends URL parameters to a query string already in the path. `get("/search?id=7")` with `withURLParameter("k", "v")` used to send `/search?id=7?k=v`, and now sends `/search?id=7&k=v`.
+
 ## [0.12.1] - 2026-12-05
 
 ### Fixed
