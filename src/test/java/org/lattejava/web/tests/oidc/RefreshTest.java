@@ -50,7 +50,7 @@ public class RefreshTest extends BaseOIDCTest {
     assertEquals(res.headers().firstValue("Location").orElse(null), "/login");
     Cookie returnTo = getCookie(res, "oidc_return_to");
     assertNotNull(returnTo, "Expected oidc_return_to cookie");
-    assertEquals(returnTo.getValue(), BASE_URL + "/protected/page");
+    assertEquals(returnTo.getValue(), "/protected/page");
   }
 
   @Test
@@ -207,6 +207,34 @@ public class RefreshTest extends BaseOIDCTest {
           assertNotNull(c, "Expected cleared [" + name + "] cookie");
           assertEquals(c.getMaxAge(), Long.valueOf(0L));
         }
+      }
+    }
+  }
+
+  @Test
+  public void tokenEndpointStalls_requestEndsAfterTimeout_redirectsToLogin() throws Exception {
+    // Use case: A token endpoint that accepts the connection and never answers does not hold the request open. The
+    // refresh gives up and the request is redirected to the login page.
+    int stalledPort = 9098;
+    try (ServerSocket _ = new ServerSocket(stalledPort); var web = new Web()) {
+      OIDC<JWT> stalledOIDC = OIDC.ssr(OIDCConfig.builder()
+                                                 .issuer(STANDARD_ISSUER)
+                                                 .tokenEndpoint(URI.create("http://localhost:" + stalledPort + "/oauth2/token"))
+                                                 .clientId(STANDARD_APP_ID)
+                                                 .clientSecret(STANDARD_APP_SECRET)
+                                                 .build());
+      web.prefix("/protected", p -> {
+        p.install(stalledOIDC.authenticated());
+        p.get("/page", (_, res) -> res.setStatus(200));
+      });
+      web.start(PORT);
+
+      try (HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build()) {
+        HttpResponse<String> res = client.send(HttpRequest.newBuilder(URI.create(BASE_URL + "/protected/page"))
+                                                          .header("Cookie", "access_token=tampered; refresh_token=any")
+                                                          .timeout(Duration.ofSeconds(30))
+                                                          .build(), HttpResponse.BodyHandlers.ofString());
+        assertLoginRedirect(res);
       }
     }
   }

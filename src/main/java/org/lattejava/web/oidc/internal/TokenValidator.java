@@ -47,6 +47,7 @@ public class TokenValidator {
           (config.clientId() + ":" + config.clientSecret()).getBytes(StandardCharsets.UTF_8)
       );
       HttpRequest req = HttpRequest.newBuilder(config.introspectionEndpoint())
+                                   .timeout(Tools.REQUEST_TIMEOUT)
                                    .header("Authorization", basic)
                                    .header("Content-Type", "application/x-www-form-urlencoded")
                                    .POST(HttpRequest.BodyPublishers.ofString(body))
@@ -76,7 +77,7 @@ public class TokenValidator {
    * Validates an access token. When {@link OIDCConfig#validateAccessToken()} is {@code true} the token is decoded
    * locally as a JWT against the configured JWKS; when it is {@code false} the token is validated via RFC 7662
    * introspection (which also handles opaque tokens). In either case the audience claim must contain the configured
-   * client ID.
+   * client ID, and the token must pass {@link OIDCConfig#accessTokenValidator()} when one is set.
    *
    * @param token The access token to validate.
    * @return The validation result: {@link Result.Valid} carrying the bound JWT, {@link Result.Invalid} for any
@@ -115,6 +116,11 @@ public class TokenValidator {
   private void validateJWT(JWT jwt) {
     if (!jwt.audience().contains(config.clientId())) {
       throw new InvalidJWTException("The aud claim [" + jwt.audience() + "] does not contain the client id [" + config.clientId() + "]");
+    }
+
+    Predicate<JWT> validator = config.accessTokenValidator();
+    if (validator != null && !validator.test(jwt)) {
+      throw new InvalidJWTException("The token was rejected by the access token validator");
     }
   }
 
