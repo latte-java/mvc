@@ -75,10 +75,12 @@ public class Tools {
   }
 
   /**
-   * Sets a transient cookie (no Max-Age, so the browser discards it at the end of the current session).
+   * Sets a transient cookie (no Max-Age, so the browser discards it at the end of the current session). The cookie is
+   * SameSite=Lax because the login callback reads it on a navigation that the IdP's page started, and a browser does
+   * not send a SameSite=Strict cookie there.
    */
   public static void addTransientCookie(HTTPRequest req, HTTPResponse res, String name, String value) {
-    COOKIES.write(name, value).to(req, res);
+    COOKIES.write(name, value).sameSite(Cookie.SameSite.Lax).to(req, res);
   }
 
   /**

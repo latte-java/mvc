@@ -124,7 +124,7 @@ public class LoginRedirectTest extends BaseOIDCTest {
       String location = res.headers().firstValue("Location").orElseThrow();
       URI uri = URI.create(location);
       String base = uri.getScheme() + "://" + uri.getAuthority() + uri.getPath();
-      assertEquals(base, "http://localhost:9012/oauth2/authorize");
+      assertEquals(base, FA_BASE_URL + "/oauth2/authorize/" + STANDARD_TENANT_ID);
 
       Map<String, String> params = parseQuery(uri.getRawQuery());
       assertEquals(params.get("response_type"), "code");
@@ -154,7 +154,7 @@ public class LoginRedirectTest extends BaseOIDCTest {
 
   @Test
   public void loginPath_setsStateCookie_withHexValuesAndTransientAttributes() throws Exception {
-    // Use case: The login path sets a state cookie of two random hex values that's HttpOnly, SameSite=Strict and lasts only for the
+    // Use case: The login path sets a state cookie of two random hex values that's HttpOnly, SameSite=Lax and lasts only for the
     // browser session.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
@@ -168,7 +168,7 @@ public class LoginRedirectTest extends BaseOIDCTest {
       assertTrue(value.matches("[0-9a-f]{32}\\.[0-9a-f]{64}"), "Unexpected state cookie value [" + value + "]");
 
       assertTrue(state.isHttpOnly(), "Expected HttpOnly");
-      assertEquals(state.getSameSite(), Cookie.SameSite.Strict);
+      assertEquals(state.getSameSite(), Cookie.SameSite.Lax);
       assertNull(state.getMaxAge(), "state cookie should be transient");
     }
   }
@@ -197,7 +197,7 @@ public class LoginRedirectTest extends BaseOIDCTest {
   @Test
   public void unauthenticatedRequest_redirectsToLoginPath_withReturnToCookie() throws Exception {
     // Use case: An unauthenticated request to a protected page redirects to the login path and saves the original path
-    // and query string in a transient, HttpOnly, SameSite=Strict cookie.
+    // and query string in a transient, HttpOnly, SameSite=Lax cookie.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.prefix("/protected", p -> {
@@ -214,7 +214,7 @@ public class LoginRedirectTest extends BaseOIDCTest {
       assertNotNull(returnTo, "Expected oidc_return_to cookie");
       assertEquals(returnTo.getValue(), "/protected/foo?tab=billing&page=2");
       assertTrue(returnTo.isHttpOnly(), "Expected HttpOnly");
-      assertEquals(returnTo.getSameSite(), Cookie.SameSite.Strict);
+      assertEquals(returnTo.getSameSite(), Cookie.SameSite.Lax);
       assertNull(returnTo.getMaxAge(), "return-to cookie should be transient");
     }
   }
