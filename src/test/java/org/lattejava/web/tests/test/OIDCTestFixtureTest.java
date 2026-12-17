@@ -19,11 +19,27 @@ public class OIDCTestFixtureTest extends BaseWebTest {
   // Default cookie names from BrowserSettings.Builder defaults
   private static final String ACCESS_COOKIE = "access_token";
   private static final String ID_COOKIE = "id_token";
+  private static final String NO_ACCESS_TOKEN_RESPONSE = """
+      {"token_type":"Bearer"}""";
   private static final String REFRESH_COOKIE = "refresh_token";
+  private static final String REJECTED_TOKEN_RESPONSE = """
+      {"error":"invalid_grant"}""";
 
   private static OIDC<String> ssr;
   private static Middleware sessionEndpoints;
   private static OIDCConfig oidcConfig;
+
+  @DataProvider
+  public static Object[][] loginFailures() {
+    String callback = BASE_URL + "/oidc/return";
+    return new Object[][]{
+        {"/authorize/no-location", "/token/unreached", "Redirect with no Location at [" + BASE_URL + "/hop] status=[302]"},
+        {"/authorize/no-code", "/token/unreached", "OIDC authorize landed at [" + callback + "?error=access_denied] without a code"},
+        {"/authorize/login-page", "/token/unreached", "OIDC authorize chain did not land at [" + callback + "]. The last redirect was [/login] with status [200]"},
+        {"/authorize/code", "/token/rejected", "OIDC token exchange failed [400]: [" + REJECTED_TOKEN_RESPONSE + "]"},
+        {"/authorize/code", "/token/no-access-token", "OIDC token response missing [access_token]: [" + NO_ACCESS_TOKEN_RESPONSE + "]"},
+    };
+  }
 
   @BeforeClass
   public static void setupOIDC() {
@@ -34,6 +50,11 @@ public class OIDCTestFixtureTest extends BaseWebTest {
                            .build();
     ssr = OIDC.ssr(oidcConfig, JWT::subject);
     sessionEndpoints = OIDC.sessionEndpoints(oidcConfig);
+  }
+
+  private static void redirect(HTTPResponse res, String location) {
+    res.setStatus(302);
+    res.setHeader("Location", location);
   }
 
   @Test
@@ -81,6 +102,41 @@ public class OIDCTestFixtureTest extends BaseWebTest {
       webTest.get("/protected/me").assertStatus(200);
 
       fixture.logout();
+      assertTrue(webTest.cookies.cookies.isEmpty());
+    }
+  }
+
+  @Test(dataProvider = "loginFailures")
+  public void login_providerFailureThrows(String authorizePath, String tokenPath, String message) {
+    // Use case: A provider that never issues an authorization code, or rejects or botches the token exchange, fails
+    // the login with a message that says where the flow stopped, and the cookie jar stays empty.
+    String callback = BASE_URL + "/oidc/return";
+    try (var _ = new Web().get("/authorize/code", (_, res) -> redirect(res, callback + "?code=abc"))
+                          .route(List.of("GET", "POST"), "/authorize/login-page", (_, res) -> redirect(res, "/login"))
+                          .get("/authorize/no-code", (_, res) -> redirect(res, callback + "?error=access_denied"))
+                          .get("/authorize/no-location", (_, res) -> redirect(res, "/hop"))
+                          .get("/hop", (_, res) -> res.setStatus(302))
+                          .get("/login", (_, res) -> res.setStatus(200))
+                          .post("/token/no-access-token", (_, res) -> res.getWriter().write(NO_ACCESS_TOKEN_RESPONSE))
+                          .post("/token/rejected", (_, res) -> {
+                            res.setStatus(400);
+                            res.getWriter().write(REJECTED_TOKEN_RESPONSE);
+                          })
+                          .start(PORT)) {
+      // The local server stands in for the provider's authorize and token endpoints.
+      var config = OIDCConfig.builder()
+                             .authorizeEndpoint(URI.create(BASE_URL + authorizePath))
+                             .tokenEndpoint(URI.create(BASE_URL + tokenPath))
+                             .userinfoEndpoint(URI.create(BASE_URL + "/userinfo"))
+                             .jwksEndpoint(URI.create(BASE_URL + "/jwks"))
+                             .clientId("client")
+                             .clientSecret("secret")
+                             .build();
+      var webTest = new WebTest(PORT);
+      var fixture = new OIDCTestFixture(webTest, config);
+
+      var e = expectThrows(IllegalStateException.class, () -> fixture.login(FusionAuthFixture.USER_EMAIL, FusionAuthFixture.DEFAULT_PASSWORD));
+      assertEquals(e.getMessage(), message);
       assertTrue(webTest.cookies.cookies.isEmpty());
     }
   }

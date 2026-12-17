@@ -24,6 +24,91 @@ public class JSONBodyAsserterFileTest {
   private static final Path PROJECT_DIR = Path.of("src/test/projects/json-body-asserter");
   private static final Path SCRATCH_DIR = Path.of("build/test-scratch/json-body-asserter");
 
+  @DataProvider
+  public static Object[][] unusableEmbeddedTokens() {
+    return new Object[][]{
+        {"id-${id", "Unterminated token [${id] in the expected JSON file [{{path}}]"},
+        {"id-${a-b}", "Malformed token [${a-b}] in the expected JSON file [{{path}}]"},
+        {"id-${nope}", "Unknown token [${nope}] in the expected JSON file [{{path}}]"},
+    };
+  }
+
+  @DataProvider
+  public static Object[][] updateModeStructuralChanges() {
+    return new Object[][]{
+        // A key only in the body is added and a key only in the file is dropped.
+        {"""
+            {"id": "${anyString}", "old": 1}""",
+         """
+            {"id": "a", "new": 2}""",
+         """
+            {
+              "id": "${anyString}",
+              "new": 2
+            }
+            """},
+        // Elements past the end of the file's array are written literally.
+        {"""
+            {"items": ["${anyString}"]}""",
+         """
+            {"items": ["a", "b"]}""",
+         """
+            {
+              "items": [
+                "${anyString}",
+                "b"
+              ]
+            }
+            """},
+        // Elements past the end of the body's array are dropped.
+        {"""
+            {"items": ["${anyString}", "x", "y"]}""",
+         """
+            {"items": ["a"]}""",
+         """
+            {
+              "items": [
+                "${anyString}"
+              ]
+            }
+            """},
+        // An object that became an array is replaced by the array.
+        {"""
+            {"data": {"id": "${anyString}"}}""",
+         """
+            {"data": ["a"]}""",
+         """
+            {
+              "data": [
+                "a"
+              ]
+            }
+            """},
+        // An array that became a scalar is replaced by the scalar.
+        {"""
+            {"data": ["${anyString}"]}""",
+         """
+            {"data": "a"}""",
+         """
+            {
+              "data": "a"
+            }
+            """},
+        // A token whose value became an object is replaced by the object.
+        {"""
+            {"data": "${anyString}"}""",
+         """
+            {"data": {"id": "a"}}""",
+         """
+            {
+              "data": {
+                "id": "a"
+              }
+            }
+            """},
+    };
+  }
+
   private static Path fixture(String name) {
     return PROJECT_DIR.resolve(name);
   }
@@ -528,6 +613,20 @@ public class JSONBodyAsserterFileTest {
     expectAssertionError(() -> asserter.equalToFile(fixture("unknown-token.json")), "anyGuid");
   }
 
+  @Test(dataProvider = "unusableEmbeddedTokens")
+  public void equalToFile_unusableEmbeddedTokenFails(String value, String message) throws IOException {
+    // Use case: A token inside a longer string that's unterminated, malformed or not a supplied substitution fails
+    // loading with a message that names the token and the file.
+    Path file = SCRATCH_DIR.resolve("embedded.json");
+    Files.writeString(file, """
+        {"id": "{{value}}"}""".replace("{{value}}", value));
+    var asserter = asserterFor("""
+        {"id": "id-1"}""");
+
+    var e = expectThrows(AssertionError.class, () -> asserter.equalToFile(file));
+    assertEquals(e.getMessage(), message.replace("{{path}}", file.toString()));
+  }
+
   @Test
   public void equalToFile_unusedSubstitutionFails() {
     // Use case: A supplied substitution that the expected file never references fails with a message that names it.
@@ -587,6 +686,23 @@ public class JSONBodyAsserterFileTest {
         "Template string whose interpolation still matches must be preserved");
     assertTrue(content.contains("1.0.0"), "Stale value must be rewritten from the actual response");
     assertFalse(content.contains("0.9.0"), "Stale value must no longer appear in the rewritten file");
+  }
+
+  @Test(dataProvider = "updateModeStructuralChanges")
+  public void equalToFile_updateModeRewritesStructuralChanges(String before, String body, String after) throws IOException {
+    // Use case: Off CI, update mode rewrites a file whose keys, array lengths or container types no longer match the
+    // body, writing the body's structure while keeping tokens at positions that still exist and still match.
+    Path file = SCRATCH_DIR.resolve("update-structure.json");
+    Files.writeString(file, before);
+
+    System.setProperty("latte.web.json.update", "true");
+    try {
+      asserterFor(body).equalToFile(file);
+    } finally {
+      System.clearProperty("latte.web.json.update");
+    }
+
+    assertEquals(Files.readString(file), after);
   }
 
   /**

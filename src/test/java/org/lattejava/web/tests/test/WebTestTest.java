@@ -13,6 +13,17 @@ import org.lattejava.web.test.json.*;
 
 @Test
 public class WebTestTest extends BaseWebTest {
+  @DataProvider
+  public static Object[][] verbs() {
+    return new Object[][]{
+        {"DELETE", (Function<WebTest, WebTestAsserter>) t -> t.delete("/verb"), "delete-body"},
+        {"HEAD", (Function<WebTest, WebTestAsserter>) t -> t.head("/verb"), ""},
+        {"OPTIONS", (Function<WebTest, WebTestAsserter>) t -> t.options("/verb"), ""},
+        {"PATCH", (Function<WebTest, WebTestAsserter>) t -> t.patch("/verb"), "patch-body"},
+        {"PUT", (Function<WebTest, WebTestAsserter>) t -> t.put("/verb"), "put-body"},
+    };
+  }
+
   private static Web echoServer() {
     Web web = new Web();
     web.post("/echo", (req, res) -> {
@@ -229,6 +240,29 @@ public class WebTestTest extends BaseWebTest {
                        .withURLParameter("u", "é")
                        .get("/echo")
                        .assertBodyAs(string, s -> s.equalTo("k+1=a%26b%3Dc&u=%C3%A9"));
+    }
+  }
+
+  @Test(dataProvider = "verbs")
+  public void verbs_sendMethodAndBody(String method, Function<WebTest, WebTestAsserter> verb, String body) {
+    // Use case: Each verb method sends a request with that HTTP method, and the verbs that carry a body send the one
+    // set on the tester.
+    Handler echo = (req, res) -> {
+      res.setHeader("X-Method", req.getMethod().name());
+      byte[] bytes = req.getBodyBytes();
+      res.setHeader("X-Body", bytes == null ? "" : new String(bytes, StandardCharsets.UTF_8));
+    };
+
+    try (var _ = new Web().route(List.of("DELETE", "HEAD", "OPTIONS", "PATCH", "PUT"), "/verb", echo).start(PORT)) {
+      var tester = new WebTest(PORT);
+      if (!body.isEmpty()) {
+        tester.withBody(body);
+      }
+
+      verb.apply(tester)
+          .assertStatus(200)
+          .assertHeader("X-Method", method)
+          .assertHeader("X-Body", body);
     }
   }
 }
