@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `FilteredMiddleware` matches its prefix at a path-segment boundary. `new FilteredMiddleware("/admin", m)` runs `m` on `/admin` and `/admin/users` but no longer on `/admin-tools` or `/administrators`. Before, the prefix was matched as a plain string. An application that relied on that, such as a prefix of `/api/v` meant to cover `/api/v1`, no longer runs the middleware on those paths; if the middleware is an authentication check, those paths are no longer protected by it. Use a prefix that ends at a segment boundary instead.
+
 ## [0.13.0] - 2026-12-16
 
 ### Added
