@@ -25,7 +25,7 @@ public class RefreshTest extends BaseOIDCTest {
   private static Middleware rotatingSessionEndpoints;
 
   @BeforeClass
-  public static void setupOIDC() {
+  public static void setupRefreshOIDC() {
     var fastConfig = OIDCConfig.builder()
                                .issuer(STANDARD_ISSUER)
                                .clientId(FAST_APP_ID)
