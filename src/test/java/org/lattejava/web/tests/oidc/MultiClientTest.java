@@ -62,8 +62,8 @@ public class MultiClientTest extends BaseOIDCTest {
     // client.
     // Log in to each app to get a token for each client.
     String standardToken = FIXTURE.login(USER_EMAIL, DEFAULT_PASSWORD).accessToken();
-    var fastFixture = new FusionAuthFixture(new WebTest(PORT), configFor(FAST_APP_ID));
-    String fastToken = fastFixture.login(USER_EMAIL, DEFAULT_PASSWORD).accessToken();
+    var rotatingFixture = new FusionAuthFixture(new WebTest(PORT), configFor(ROTATING_APP_ID));
+    String rotatingToken = rotatingFixture.login(USER_EMAIL, DEFAULT_PASSWORD).accessToken();
 
     // Both profiles are configured against the same issuer; each validates its own app's token correctly.
     OIDC<String> standardSsr = OIDC.ssr(
@@ -73,11 +73,11 @@ public class MultiClientTest extends BaseOIDCTest {
                   .clientSecret(STANDARD_APP_SECRET)
                   .build(),
         JWT::subject);
-    OIDC<String> fastSsr = OIDC.ssr(
+    OIDC<String> rotatingSsr = OIDC.ssr(
         OIDCConfig.builder()
                   .issuer(STANDARD_ISSUER)
-                  .clientId(FAST_APP_ID)
-                  .clientSecret(FAST_APP_SECRET)
+                  .clientId(ROTATING_APP_ID)
+                  .clientSecret(ROTATING_APP_SECRET)
                   .build(),
         JWT::subject);
 
@@ -90,11 +90,11 @@ public class MultiClientTest extends BaseOIDCTest {
           res.getWriter().write(standardSsr.user());
         });
       });
-      web.prefix("/fast", p -> {
-        p.install(fastSsr.authenticated());
+      web.prefix("/rotating", p -> {
+        p.install(rotatingSsr.authenticated());
         p.get("/me", (_, res) -> {
           res.setStatus(200);
-          res.getWriter().write(fastSsr.user());
+          res.getWriter().write(rotatingSsr.user());
         });
       });
       web.start(PORT);
@@ -104,18 +104,18 @@ public class MultiClientTest extends BaseOIDCTest {
                                            .header("Cookie", "access_token=" + standardToken)
                                            .GET()
                                            .build();
-      HttpRequest fastReq = HttpRequest.newBuilder(URI.create(BASE_URL + "/fast/me"))
-                                       .header("Cookie", "access_token=" + fastToken)
-                                       .GET()
-                                       .build();
+      HttpRequest rotatingReq = HttpRequest.newBuilder(URI.create(BASE_URL + "/rotating/me"))
+                                           .header("Cookie", "access_token=" + rotatingToken)
+                                           .GET()
+                                           .build();
       try (var client = HttpClient.newHttpClient()) {
         HttpResponse<String> standardRes = client.send(standardReq, HttpResponse.BodyHandlers.ofString());
-        HttpResponse<String> fastRes = client.send(fastReq, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> rotatingRes = client.send(rotatingReq, HttpResponse.BodyHandlers.ofString());
 
         assertEquals(standardRes.statusCode(), 200);
         assertEquals(standardRes.body(), STANDARD_USER_ID);
-        assertEquals(fastRes.statusCode(), 200);
-        assertEquals(fastRes.body(), STANDARD_USER_ID);
+        assertEquals(rotatingRes.statusCode(), 200);
+        assertEquals(rotatingRes.body(), STANDARD_USER_ID);
       }
     }
   }
