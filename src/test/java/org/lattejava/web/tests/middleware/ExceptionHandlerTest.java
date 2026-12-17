@@ -7,14 +7,37 @@ package org.lattejava.web.tests.middleware;
 import module java.base;
 import module java.net.http;
 import module org.lattejava.http;
+import module org.lattejava.json;
 import module org.lattejava.web;
 import module org.testng;
 
 import org.lattejava.web.tests.*;
+import org.lattejava.web.tests.middleware.internal.ErrorBodyJSON;
 
 import static org.testng.Assert.*;
 
 public class ExceptionHandlerTest extends BaseWebTest {
+
+  @Test
+  public void defaultRenderer_escapesMessageAsJSONString() throws Exception {
+    // Use case: A message with quotes, backslashes and control characters renders as a JSON body that parses back to
+    // the same message.
+    String message = "bad \"path\" C:\\temp\nline two\ttab \u0001 end";
+    try (var web = new Web()) {
+      web.install(new ExceptionHandler());
+      web.get("/bad", (_, _) -> {
+        throw new BadRequestException(message);
+      });
+      web.start(PORT);
+
+      HttpResponse<String> response = send("GET", "/bad");
+      assertEquals(response.statusCode(), 400);
+      ErrorBody body = ErrorBodyJSON.fromJSON(response.body().getBytes(StandardCharsets.UTF_8));
+      assertEquals(body.error, "BadRequestException");
+      assertEquals(body.message, message);
+      assertEquals(response.headers().firstValue("Content-Type").orElse(null), "application/json");
+    }
+  }
 
   @Test
   public void defaultRenderer_rendersHTTPExceptionStatusAndMessage() throws Exception {
@@ -218,5 +241,15 @@ public class ExceptionHandlerTest extends BaseWebTest {
   }
 
   static class ValidationException extends RuntimeException {
+  }
+
+  // Test type for parsing the default renderer's body.
+  @JSON
+  public static class ErrorBody {
+    public String error;
+    public String message;
+
+    public ErrorBody() {
+    }
   }
 }

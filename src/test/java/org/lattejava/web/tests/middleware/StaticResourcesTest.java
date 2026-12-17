@@ -150,6 +150,28 @@ public class StaticResourcesTest extends BaseWebTest {
   }
 
   @Test
+  public void preventsPathTraversal_intoSiblingDirectory() throws Exception {
+    // Use case: A request that uses dot segments to leave the static subdirectory for a sibling directory under the
+    // base directory returns 404, including when the sibling is served by another mount behind middleware.
+    try (var web = new Web()) {
+      web.baseDir(PROJECT_DIR).files("/assets");
+      web.prefix("/private", p -> p.install((_, res, _) -> res.setStatus(401), new StaticResources("/private")));
+      web.start(PORT);
+
+      // The sibling file exists and its own mount is closed
+      assertTrue(Files.isRegularFile(PROJECT_DIR.resolve("private/report.txt")));
+      assertEquals(send("GET", "/private/report.txt").statusCode(), 401);
+
+      HttpResponse<String> response = send("GET", "/assets/../private/report.txt");
+      assertEquals(response.statusCode(), 404);
+      assertEquals(response.body(), "");
+
+      // Dot segments that stay inside the subdirectory still resolve
+      assertEquals(send("GET", "/assets/sub/../app.css").statusCode(), 200);
+    }
+  }
+
+  @Test
   public void returns304_onIfModifiedSinceAtOrAfterMtime() throws Exception {
     // Use case: Revalidating with If-Modified-Since equal to the file's Last-Modified returns 304 with an empty body.
     try (var web = new Web()) {

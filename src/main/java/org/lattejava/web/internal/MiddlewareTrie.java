@@ -68,6 +68,10 @@ public class MiddlewareTrie {
 
     Node node = root;
     for (String segment : PathParser.parsePath(pathPrefix)) {
+      if (segment.startsWith("{")) {
+        throw new IllegalArgumentException("Middleware cannot be installed on the prefix [" + pathPrefix + "] because it has a path parameter. Install it on a literal prefix or pass it to each route");
+      }
+
       node = node.children.computeIfAbsent(segment, _ -> new Node());
     }
 

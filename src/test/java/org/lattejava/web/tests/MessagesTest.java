@@ -37,6 +37,43 @@ public class MessagesTest extends BaseWebTest {
     res.getWriter().flush();
   }
 
+  private static long usedHeap() {
+    for (int i = 0; i < 3; i++) {
+      System.gc();
+    }
+    Runtime runtime = Runtime.getRuntime();
+    return runtime.totalMemory() - runtime.freeMemory();
+  }
+
+  @Test
+  public void cache_doesNotGrowWithRequestPaths() {
+    // Use case: Many requests for distinct long paths, some naming no message file and some reaching an existing file
+    // through dot segments, leave nothing behind in the message cache.
+    try (var _ = messagesServer()) {
+      var tester = new WebTest(PORT);
+      String filler = "a".repeat(100_000);
+      IntConsumer requests = offset -> {
+        for (int i = offset; i < offset + 150; i++) {
+          tester.withHeader("X-Key", "title")
+                .get("/" + i + filler)
+                .assertBodyAs(new StringBodyAsserter(), s -> s.equalTo("Home"))
+                .reset(ResetItem.Request);
+          tester.withHeader("X-Key", "title")
+                .get("/" + i + filler + "/../admin/users/edit")
+                .assertBodyAs(new StringBodyAsserter(), s -> s.equalTo("Edit User"))
+                .reset(ResetItem.Request);
+        }
+      };
+
+      // Warm up so class loading and buffers are not counted
+      requests.accept(0);
+      long before = usedHeap();
+      requests.accept(1_000);
+      long retained = usedHeap() - before;
+      assertTrue(retained < 20L * 1024 * 1024, "The message cache retained [" + retained + "] bytes");
+    }
+  }
+
   @Test
   public void constructor_explicitLocaleOverridesRequest() {
     // Use case: An explicit locale passed to the constructor overrides the request's Accept-Language.

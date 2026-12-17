@@ -17,8 +17,7 @@ import module org.lattejava.web;
  * does not resolve to a readable file gets a 404. Requests outside the prefix, or rejected by the filter, pass to the
  * next middleware.
  * <p>
- * Path traversal is blocked by {@link HTTPContext#resolve(String)}, which returns {@code null} when a resolved path
- * escapes the baseDir.
+ * Path traversal is blocked: a request whose path resolves outside the subdirectory gets a 404.
  *
  * @author Brian Pontarelli
  */
@@ -105,7 +104,7 @@ public class StaticResources implements Middleware {
     HTTPContext ctx = req.getContext();
     String appPath = subdirectory.isEmpty() ? relative : subdirectory + "/" + relative;
     Path resolved = ctx.resolve(appPath);
-    if (resolved == null || !Files.isRegularFile(resolved) || !Files.isReadable(resolved)) {
+    if (resolved == null || !resolved.startsWith(ctx.resolve(subdirectory)) || !Files.isRegularFile(resolved) || !Files.isReadable(resolved)) {
       res.setStatus(404);
       return;
     }

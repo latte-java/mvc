@@ -64,6 +64,21 @@ public class JSONBodySupplierTest extends BaseWebTest {
   }
 
   @Test
+  public void jsonBodySupplier_oversizedBody_returns413() throws Exception {
+    // Use case: A body over the configured maximum request body size returns 413, not the 400 for unparseable JSON.
+    try (var web = new Web()) {
+      web.configuration().withMaxRequestBodySize(Map.of("*", 1024L));
+      web.post("/users", (_, res, _) -> res.setStatus(200), BodySupplier.of(UserJSON::fromJSON));
+      web.start(PORT);
+
+      HttpResponse<String> response = postJSON("""
+          {"name":"%s","age":30}
+          """.formatted("a".repeat(5_000)));
+      assertEquals(response.statusCode(), 413);
+    }
+  }
+
+  @Test
   public void jsonBodySupplier_parsesValidJSON() throws Exception {
     // Use case: BodySupplier.of() wraps a generated fromJSON function and hands the handler a parsed object.
     try (var web = new Web()) {
