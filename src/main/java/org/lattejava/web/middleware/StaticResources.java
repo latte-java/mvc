@@ -13,9 +13,11 @@ import module org.lattejava.web;
  * <p>
  * The URL prefix determines which requests this middleware handles, and the subdirectory (relative to {@code baseDir})
  * is where the files live on disk. For example, with URL prefix {@code /assets} and subdirectory {@code assets}, a
- * request to {@code /assets/app.css} is served from {@code <baseDir>/assets/app.css}. A request under the prefix that
- * does not resolve to a readable file gets a 404. Requests outside the prefix, or rejected by the filter, pass to the
- * next middleware.
+ * request to {@code /assets/app.css} is served from {@code <baseDir>/assets/app.css}. The request path is
+ * percent-decoded before it is resolved, so {@code /assets/my%20file.txt} serves {@code my file.txt}. A request under
+ * the prefix that does not resolve to a readable file gets a 404, except under a prefix of {@code /}, where it passes
+ * to the next middleware so the routes can answer it. Requests outside the prefix, or rejected by the filter, pass to
+ * the next middleware.
  * <p>
  * Path traversal is blocked: a request whose path resolves outside the subdirectory gets a 404.
  *
@@ -102,9 +104,23 @@ public class StaticResources implements Middleware {
     }
 
     HTTPContext ctx = req.getContext();
-    String appPath = subdirectory.isEmpty() ? relative : subdirectory + "/" + relative;
-    Path resolved = ctx.resolve(appPath);
+    Path resolved;
+    try {
+      // Browsers percent-encode file names such as "my file.txt". A plus sign in a path is literal, not a space.
+      String name = URLDecoder.decode(relative.replace("+", "%2B"), StandardCharsets.UTF_8);
+      resolved = ctx.resolve(subdirectory.isEmpty() ? name : subdirectory + "/" + name);
+    } catch (IllegalArgumentException e) {
+      // A malformed escape, or a decoded name the file system can't hold, such as one with a NUL
+      resolved = null;
+    }
+
     if (resolved == null || !resolved.startsWith(ctx.resolve(subdirectory)) || !Files.isRegularFile(resolved) || !Files.isReadable(resolved)) {
+      // Mounted at the root, every path is under the prefix, so a path with no file behind it belongs to the routes
+      if (urlPrefix.equals("/")) {
+        chain.next(req, res);
+        return;
+      }
+
       res.setStatus(404);
       return;
     }

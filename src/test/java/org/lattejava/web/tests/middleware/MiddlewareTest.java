@@ -212,18 +212,27 @@ public class MiddlewareTest extends BaseWebTest {
     }
   }
 
-  @Test
-  public void middleware_filtered_runsOnlyUnderPrefix() throws Exception {
-    // Use case: A FilteredMiddleware runs its wrapped middleware, which can stop the request, only for paths under its
-    // prefix, and every other path goes straight to the rest of the chain.
+  @DataProvider
+  public Object[][] filteredPaths() {
+    return new Object[][]{
+        {"/admin", "/admin/users", 401},
+        {"/admin", "/admin", 401},
+        {"/admin", "/administrators", 200},
+        {"/admin", "/public", 200},
+        {"/admin/", "/admin/users", 401},
+    };
+  }
+
+  @Test(dataProvider = "filteredPaths")
+  public void middleware_filtered_runsOnlyUnderPrefix(String prefix, String path, int expectedStatus) throws Exception {
+    // Use case: A FilteredMiddleware runs its wrapped middleware, which can stop the request, only for the prefix and
+    // paths below it at a slash boundary, and every other path goes straight to the rest of the chain.
     try (var web = new Web()) {
-      web.install(new FilteredMiddleware("/admin", (_, res, _) -> res.setStatus(401)));
-      web.get("/admin/users", (_, res) -> res.setStatus(200));
-      web.get("/public", (_, res) -> res.setStatus(200));
+      web.install(new FilteredMiddleware(prefix, (_, res, _) -> res.setStatus(401)));
+      web.get(path, (_, res) -> res.setStatus(200));
       web.start(PORT);
 
-      assertEquals(send("GET", "/admin/users").statusCode(), 401);
-      assertEquals(send("GET", "/public").statusCode(), 200);
+      assertEquals(send("GET", path).statusCode(), expectedStatus);
     }
   }
 

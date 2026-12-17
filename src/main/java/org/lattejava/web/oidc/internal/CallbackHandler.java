@@ -74,7 +74,14 @@ public class CallbackHandler implements Handler {
       return;
     }
 
-    Tokens tokens = TokensJSON.fromJSON(tok.body());
+    Tokens tokens;
+    try {
+      tokens = TokensJSON.fromJSON(tok.body());
+    } catch (Exception e) {
+      redirectError(req, res, "token_exchange_failed", "Token exchange failed");
+      return;
+    }
+
     if (tokens.accessToken() == null || tokens.idToken() == null) {
       redirectError(req, res, "token_exchange_failed", "Token exchange failed");
       return;

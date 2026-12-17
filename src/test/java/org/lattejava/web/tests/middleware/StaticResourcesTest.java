@@ -134,6 +134,19 @@ public class StaticResourcesTest extends BaseWebTest {
   }
 
   @Test
+  public void nameWithNUL_returns404() throws Exception {
+    // Use case: A percent-encoded name that decodes to a character no file name can hold returns 404 instead of
+    // failing the request.
+    try (var web = new Web()) {
+      web.baseDir(PROJECT_DIR).files("/assets").start(PORT);
+
+      HttpResponse<String> response = send("GET", "/assets/app%00.css");
+      assertEquals(response.statusCode(), 404);
+      assertEquals(response.body(), "");
+    }
+  }
+
+  @Test
   public void preventsPathTraversal() throws Exception {
     // Use case: A request that climbs out of the base directory with dot segments returns 404, even when the target
     // file exists.
@@ -193,6 +206,31 @@ public class StaticResourcesTest extends BaseWebTest {
       HttpResponse<String> response = send("GET", path);
       assertEquals(response.statusCode(), 404);
       assertEquals(response.body(), "");
+    }
+  }
+
+  @Test
+  public void rootMount_missingFileFallsThroughToRoutes() throws Exception {
+    // Use case: Mounted at the root, a path with no file behind it reaches the routes, and returns 404 only when no
+    // route matches either.
+    try (var web = new Web()) {
+      web.baseDir(PROJECT_DIR).files("/");
+      web.get("/api/users", (_, res) -> {
+        res.setStatus(200);
+        res.getWriter().write("users");
+      });
+      web.start(PORT);
+
+      // A route with no file behind it runs
+      HttpResponse<String> routed = send("GET", "/api/users");
+      assertEquals(routed.statusCode(), 200);
+      assertEquals(routed.body(), "users");
+
+      // A file is still served
+      assertEquals(send("GET", "/assets/app.css").statusCode(), 200);
+
+      // Neither a file nor a route
+      assertEquals(send("GET", "/missing.txt").statusCode(), 404);
     }
   }
 
@@ -277,6 +315,32 @@ public class StaticResourcesTest extends BaseWebTest {
 
       assertStaticResourceHeaders(response, PROJECT_DIR.resolve("assets/sub/nested.txt"), "text/plain", start, end);
       assertEquals(response.body(), "nested file\n");
+    }
+  }
+
+  @DataProvider
+  public Object[][] encodedFileNames() {
+    return new Object[][]{
+        {"my file.txt", "my%20file.txt"},
+        {"caf\u00e9.txt", "caf%C3%A9.txt"},
+        {"c++.txt", "c++.txt"},
+        {"c++.txt", "c%2B%2B.txt"},
+    };
+  }
+
+  @Test(dataProvider = "encodedFileNames")
+  public void servesFileWhoseNameIsPercentEncoded(String fileName, String requestName) throws Exception {
+    // Use case: A file whose name a browser percent-encodes is served under its decoded name, and a plus sign stays a
+    // plus sign rather than becoming a space.
+    Path baseDir = Files.createTempDirectory("static-resources");
+    Path file = Files.createDirectories(baseDir.resolve("assets")).resolve(fileName);
+    Files.writeString(file, "contents of " + fileName);
+    try (var web = new Web()) {
+      web.baseDir(baseDir).files("/assets").start(PORT);
+
+      HttpResponse<String> response = send("GET", "/assets/" + requestName);
+      assertEquals(response.statusCode(), 200);
+      assertEquals(response.body(), "contents of " + fileName);
     }
   }
 

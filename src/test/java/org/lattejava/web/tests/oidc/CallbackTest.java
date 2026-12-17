@@ -370,6 +370,25 @@ public class CallbackTest extends BaseOIDCTest {
     }
   }
 
+
+  @Test
+  public void tokenEndpointReturnsNonJSON_redirectsWithTokenExchangeFailedError() throws Exception {
+    // Use case: A token endpoint that answers 200 with a body that isn't JSON, such as a proxy's error page, redirects
+    // to the landing page with a token-exchange-failed error and clears the login state.
+    try (MockIdP mock = new MockIdP(MOCK_PORT)) {
+      mock.onTokenEndpoint(200, """
+          <html><body>Service temporarily unavailable</body></html>""");
+
+      try (var web = new Web()) {
+        web.install(sessionEndpointsWithTokenEndpoint(URI.create(mock.issuer() + "/oauth2/token")));
+        web.start(PORT);
+
+        HttpResponse<String> res = get("/oidc/return?code=code&state=abc", "oidc_state=abc; oidc_return_to=/dashboard");
+        assertOIDCErrorRedirect(res, "token_exchange_failed", "Token exchange failed");
+        assertLoginStateCleared(res);
+      }
+    }
+  }
   @Test
   public void tokenEndpointUnreachable_redirectsWithTokenExchangeFailedError() throws Exception {
     // Use case: A code exchange that can't reach the token endpoint redirects to the landing page with a

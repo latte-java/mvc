@@ -18,7 +18,8 @@ public class OIDCConfigTest {
         {"https://idp.example.com/token"},
         {"http://localhost:9012/token"},
         {"http://LOCALHOST:9012/token"},
-        {"http://127.0.0.1:9012/token"}
+        {"http://127.0.0.1:9012/token"},
+        {"http://[::1]:9012/token"}
     };
   }
 

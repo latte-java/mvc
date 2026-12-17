@@ -247,7 +247,7 @@ public class Tools {
     }
 
     String host = uri.getHost();
-    boolean loopback = "localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host) || "::1".equals(host);
+    boolean loopback = "localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host) || "[::1]".equals(host);
     if ("http".equalsIgnoreCase(scheme) && loopback) {
       return;
     }
