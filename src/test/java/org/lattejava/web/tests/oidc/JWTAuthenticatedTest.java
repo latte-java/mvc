@@ -15,6 +15,39 @@ import static org.lattejava.web.tests.oidc.FusionAuthFixture.*;
 import static org.testng.Assert.*;
 
 public class JWTAuthenticatedTest extends BaseOIDCTest {
+  @DataProvider
+  public static Object[][] forgedAccessTokens() {
+    return new Object[][]{
+        {"payload altered after signing", (UnaryOperator<String>) ForgedTokens::alterSubject},
+        {"signed by a foreign key", (UnaryOperator<String>) ForgedTokens::signWithForeignKey},
+        {"unsigned", (UnaryOperator<String>) ForgedTokens::unsigned}
+    };
+  }
+
+  @Test(dataProvider = "forgedAccessTokens")
+  public void forgedAccessToken_returns401(String forgery, UnaryOperator<String> forge) throws Exception {
+    // Use case: An access token whose signature doesn't verify against the issuer's keys returns 401 and the handler
+    // never runs, while the same token as issued reaches the handler.
+    Tokens tokens = FIXTURE.login(USER_EMAIL, DEFAULT_PASSWORD);
+    AtomicBoolean handled = new AtomicBoolean();
+
+    try (var web = new Web()) {
+      web.get("/api/me", (_, res) -> {
+        handled.set(true);
+        res.setStatus(200);
+      }, spa.authenticated());
+      web.start(PORT);
+
+      // The token as issued reaches the handler.
+      assertEquals(get("/api/me", "access_token=" + tokens.accessToken()).statusCode(), 200);
+      assertTrue(handled.getAndSet(false));
+
+      // The forged token is rejected before the handler.
+      assertEquals(get("/api/me", "access_token=" + forge.apply(tokens.accessToken())).statusCode(), 401, forgery);
+      assertFalse(handled.get(), forgery);
+    }
+  }
+
   @Test
   public void accessTokenValidator_readsHeader_andRejectsWhenItThrows() throws Exception {
     // Use case: An access token validator can decide from the token's header, and a validator that throws rejects the

@@ -398,6 +398,22 @@ public class RoutingTest extends BaseWebTest {
   }
 
   @Test
+  public void route_maxSegments_deeperPathIsNotFound() throws Exception {
+    // Use case: A request path at the segment limit matches its route, and one segment deeper returns 404 even when a
+    // route for it is registered.
+    String atLimit = "/a".repeat(256);
+    String overLimit = atLimit + "/a";
+    try (var web = new Web()) {
+      web.get(atLimit, (_, res) -> res.setStatus(200));
+      web.get(overLimit, (_, res) -> res.setStatus(200));
+      web.start(PORT);
+
+      assertEquals(send("GET", atLimit).statusCode(), 200);
+      assertEquals(send("GET", overLimit).statusCode(), 404);
+    }
+  }
+
+  @Test
   public void route_methodsAreUpperCased() throws Exception {
     // Use case: Lowercase method names passed to route() are upper-cased at registration, so real requests still match.
     try (var web = new Web()) {
@@ -449,6 +465,19 @@ public class RoutingTest extends BaseWebTest {
       HttpResponse<String> response = send("GET", "/users/42");
       assertEquals(response.statusCode(), 200);
       assertEquals(response.headers().firstValue("X-User-Id").orElse(""), "42");
+    }
+  }
+
+  @Test
+  public void route_pathParameter_emptySegmentDoesNotMatch() throws Exception {
+    // Use case: A parameter never captures an empty segment, so a request that ends where the parameter would start
+    // returns 404 and the handler doesn't run.
+    try (var web = new Web()) {
+      web.get("/users/{id}", (_, res) -> res.setStatus(200));
+      web.start(PORT);
+
+      assertEquals(send("GET", "/users/").statusCode(), 404);
+      assertEquals(send("GET", "/users//").statusCode(), 404);
     }
   }
 

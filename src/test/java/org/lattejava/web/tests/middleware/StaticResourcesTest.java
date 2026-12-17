@@ -171,6 +171,51 @@ public class StaticResourcesTest extends BaseWebTest {
     }
   }
 
+  @DataProvider
+  public Object[][] encodedTraversals() {
+    return new Object[][]{
+        {"/assets/%2e%2e/private/report.txt"},
+        {"/assets/%2E%2E/private/report.txt"},
+        {"/assets/..%2fprivate%2freport.txt"},
+        {"/assets/%2e%2e%2fprivate%2freport.txt"},
+        {"/assets/%252e%252e/private/report.txt"},
+    };
+  }
+
+  @Test(dataProvider = "encodedTraversals")
+  public void preventsPathTraversal_percentEncoded(String path) throws Exception {
+    // Use case: Percent-encoded dot segments and slashes are not decoded into a traversal, so a request that would
+    // escape the static subdirectory after decoding returns 404.
+    assertTrue(Files.isRegularFile(PROJECT_DIR.resolve("private/report.txt")));
+    try (var web = new Web()) {
+      web.baseDir(PROJECT_DIR).files("/assets").start(PORT);
+
+      HttpResponse<String> response = send("GET", path);
+      assertEquals(response.statusCode(), 404);
+      assertEquals(response.body(), "");
+    }
+  }
+
+  @Test
+  public void rootMount_servesFilesAndBlocksTraversal() throws Exception {
+    // Use case: Mounted at the root, files anywhere under the base directory are served, while dot-segment traversal
+    // and a path that names an absolute file outside it return 404.
+    Path license = PROJECT_DIR.resolve("../../../../LICENSE");
+    assertTrue(Files.exists(license), "Test assumes the repository LICENSE exists at [" + license + "]");
+    try (var web = new Web()) {
+      web.baseDir(PROJECT_DIR).files("/").start(PORT);
+
+      // A file in a subdirectory of the base directory is served
+      HttpResponse<String> served = send("GET", "/private/report.txt");
+      assertEquals(served.statusCode(), 200);
+      assertEquals(served.body(), Files.readString(PROJECT_DIR.resolve("private/report.txt")));
+
+      // Escapes are rejected
+      assertEquals(send("GET", "/../../../../LICENSE").statusCode(), 404);
+      assertEquals(send("GET", "/" + license.toAbsolutePath().normalize()).statusCode(), 404);
+    }
+  }
+
   @Test
   public void returns304_onIfModifiedSinceAtOrAfterMtime() throws Exception {
     // Use case: Revalidating with If-Modified-Since equal to the file's Last-Modified returns 304 with an empty body.

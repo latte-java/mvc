@@ -12,6 +12,50 @@ import static org.lattejava.web.tests.oidc.FusionAuthFixture.*;
 import static org.testng.Assert.*;
 
 public class OIDCConfigTest {
+  @DataProvider
+  public static Object[][] acceptedEndpoints() {
+    return new Object[][]{
+        {"https://idp.example.com/token"},
+        {"http://localhost:9012/token"},
+        {"http://LOCALHOST:9012/token"},
+        {"http://127.0.0.1:9012/token"}
+    };
+  }
+
+  @DataProvider
+  public static Object[][] rejectedEndpoints() {
+    return new Object[][]{
+        {"http://idp.example.com/token"},
+        {"http://127.0.0.2:9012/token"},
+        {"http://localhost.example.com/token"},
+        {"ftp://localhost/token"}
+    };
+  }
+
+  private static OIDCConfig buildWithTokenEndpoint(String tokenEndpoint) {
+    return OIDCConfig.builder()
+                     .authorizeEndpoint(URI.create("https://idp/authorize"))
+                     .tokenEndpoint(URI.create(tokenEndpoint))
+                     .userinfoEndpoint(URI.create("https://idp/userinfo"))
+                     .jwksEndpoint(URI.create("https://idp/jwks"))
+                     .clientId("c").clientSecret("s")
+                     .build();
+  }
+
+  @Test(dataProvider = "acceptedEndpoints")
+  public void builder_secureOrLoopbackEndpoint_accepted(String tokenEndpoint) {
+    // Use case: An endpoint is accepted over https on any host, and over plain http only on a loopback host.
+    assertEquals(buildWithTokenEndpoint(tokenEndpoint).tokenEndpoint(), URI.create(tokenEndpoint));
+  }
+
+  @Test(dataProvider = "rejectedEndpoints")
+  public void builder_insecureEndpoint_rejected(String tokenEndpoint) {
+    // Use case: An endpoint that is neither https nor plain http on a loopback host is rejected, naming the field and
+    // the URI.
+    var e = expectThrows(IllegalArgumentException.class, () -> buildWithTokenEndpoint(tokenEndpoint));
+    assertEquals(e.getMessage(), "[tokenEndpoint] must use https (http:// is permitted only for localhost/127.0.0.1/::1): [" + tokenEndpoint + "]");
+  }
+
   @Test
   public void builder_allExplicitEndpoints_validatesWithoutIssuer() {
     // Use case: A config with every endpoint set explicitly builds without an issuer.
