@@ -11,6 +11,7 @@ import module org.lattejava.json;
 import module org.lattejava.web;
 import module org.testng;
 
+import org.lattejava.web.BadRequestException;
 import org.lattejava.web.tests.*;
 import org.lattejava.web.tests.middleware.internal.ErrorBodyJSON;
 

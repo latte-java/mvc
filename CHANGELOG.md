@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** Depends on `org.lattejava:http:0.4.0`. That release adds `org.lattejava.http.BadRequestException`, so a file that imports both the `org.lattejava.http` and `org.lattejava.web` modules and uses `BadRequestException` no longer compiles until it adds `import org.lattejava.web.BadRequestException;`.
+- **Breaking:** A `GET` route also serves `HEAD` requests for its path, unless the path has its own `HEAD` route. The handler sees `HEAD` from `getMethod()`, and the HTTP server drops the response body. The `Allow` header on a 405 lists `HEAD` wherever it lists `GET`. Before, the HTTP server rewrote `HEAD` to `GET` before routing, so a `HEAD` route never ran.
+- **Breaking:** Request methods are matched case-sensitively. A lowercase `get` no longer reaches a `GET` route and gets a 405. Methods passed to `route(...)` are still uppercased.
 - `Cookies` gives names with a cookie prefix the attributes browsers require. A `__Secure-` or `__Http-` cookie is always written with `Secure`. A `__Host-` or `__Host-Http-` cookie is always written with `Secure` and `Path=/` and without a `Domain`. Before, `Secure` followed the request scheme, so a prefixed cookie written on a plain-HTTP request was dropped by browsers. Asking for a conflicting attribute, including `httpOnly(false)` on `__Http-` or `__Host-Http-`, throws `IllegalStateException`. The `Cookies` Javadoc says when to use each prefix and which browsers enforce it.
 - `OIDCTestFixture` fills the `WebTest` cookie jar with the cookies that `BrowserSettings.tokenWriter()` writes, and `logout()` removes the ones it clears. The jar now holds the application's configured cookie names and attributes. A fixture given a `TokenWriter` that writes no cookies no longer adds `access_token`, `id_token` and `refresh_token` cookies.
 

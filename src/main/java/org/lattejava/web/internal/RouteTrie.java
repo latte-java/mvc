@@ -72,7 +72,9 @@ public class RouteTrie {
    * Matches a request path and method against the trie. A path with more than 256 segments is treated as not found.
    *
    * @param path   The request path (e.g., {@code /api/users/42}).
-   * @param method The HTTP method (e.g., {@code GET}).
+   * @param method The HTTP method (e.g., {@code GET}), matched case-sensitively against the uppercased route methods.
+   *               A {@code HEAD} request for a path with a {@code GET} route and no {@code HEAD} route matches the
+   *               {@code GET} route.
    * @return The match outcome.
    */
   public Outcome match(String path, String method) {
@@ -85,7 +87,7 @@ public class RouteTrie {
     }
 
     Map<String, String> params = new HashMap<>();
-    return matchRecursive(root, immutableSegments, 0, params, method.toUpperCase(Locale.ROOT));
+    return matchRecursive(root, immutableSegments, 0, params, method);
   }
 
   private Outcome matchRecursive(Node node, List<String> segments, int idx,
@@ -97,12 +99,22 @@ public class RouteTrie {
       }
 
       RouteEntry entry = node.entriesByMethod.get(method);
+
+      // The GET route serves HEAD unless the path has its own HEAD route. The HTTP server drops the response body.
+      if (entry == null && method.equals("HEAD")) {
+        entry = node.entriesByMethod.get("GET");
+      }
+
       if (entry != null) {
         return new Outcome.Found(entry.handler(), entry.middlewares(), Map.copyOf(params), segments);
       }
 
-      return new Outcome.MethodNotAllowed(
-          Collections.unmodifiableSet(new LinkedHashSet<>(node.entriesByMethod.keySet())), segments);
+      Set<String> allowed = new LinkedHashSet<>(node.entriesByMethod.keySet());
+      if (allowed.contains("GET")) {
+        allowed.add("HEAD");
+      }
+
+      return new Outcome.MethodNotAllowed(Collections.unmodifiableSet(allowed), segments);
     }
 
     String segment = segments.get(idx);

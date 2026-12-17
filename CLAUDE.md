@@ -49,7 +49,7 @@ Two packages:
 
 - **`RouteTrie`** — segment-level trie. Each node has a `Map<String, Node> staticChildren` (keyed by literal segment text), a single `paramChild` for `{name}` patterns, and a `Map<String, Handler> handlersByMethod` at terminal nodes. Matching is O(path_length) with backtracking: static children are checked before the param child (literal beats param structurally, no scoring). When a terminal matches but the method doesn't, the matcher falls through to the param branch so `/users/new` (GET) and `/users/{id}` (POST) can coexist. Allow-header method sets are unioned across all path-matching branches.
 - **`PathParser`** — character-by-character FSM that validates pathSpec and returns a `List<Segment>` (sealed: `Literal(String)` / `Param(String)`). Enforces RFC 3986 pchar minus `%` for literal characters, Java-identifier rules for parameter names, and rejects duplicate parameter names.
-- Returns **404** when no route matches the path, **405** (with aggregated `Allow` header) when a route matches the path but not the method. Path parameters are set as request attributes via `req.getAttribute(name)`.
+- Returns **404** when no route matches the path, **405** (with aggregated `Allow` header) when a route matches the path but not the method. Request methods are matched case-sensitively. A `GET` route also serves `HEAD` unless the path has its own `HEAD` route, and `Allow` lists `HEAD` wherever it lists `GET`. Path parameters are set as request attributes via `req.getAttribute(name)`.
 
 ### Lifecycle
 
