@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-17
+
+### Changed
+
+- **Breaking:** Depends on `org.lattejava:jwt:0.3.0`. That release removes `JSONProcessor`, `LatteJSONProcessor` and the `JWTEncoder` and `JWTDecoder` constructors that take one, moves the JSON parse limits on `JWTDecoder.Builder` and `FetchLimits.Builder` to `jsonParserConfig(...)`, removes the public all-argument constructors of `Header`, `JSONWebKey` and `OpenIDConnectConfiguration`, and renames `JSONWebKey.other()` to `customParameters()`, `JSONWebKey.key_ops()` to `keyOps()` and `OpenIDConnectConfiguration.otherClaims()` to `customMetadata()`. Code that calls those from an application using this module needs the same changes. It also stops a second JWKS fetch when a key lookup races a finishing refresh.
+- Depends on `org.lattejava:json:0.5.2` for the generated JSON runtime, which adds support for members typed `java.lang.Object`.
+
 ## [0.13.0] - 2026-12-16
 
 ### Added

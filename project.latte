@@ -2,7 +2,7 @@
  * Copyright (c) 2025-2026 The Latte Project
  * SPDX-License-Identifier: MIT
  */
-project(group: "org.lattejava", name: "web", version: "0.13.0", licenses: ["MIT"]) {
+project(group: "org.lattejava", name: "web", version: "0.14.0", licenses: ["MIT"]) {
   workflow {
     standard()
   }
@@ -13,13 +13,13 @@ project(group: "org.lattejava", name: "web", version: "0.13.0", licenses: ["MIT"
 
   dependencies {
     group(name: "compile-processors") {
-      dependency(id: "org.lattejava:json:0.5.1")
+      dependency(id: "org.lattejava:json:0.5.2")
     }
     group(name: "compile") {
       dependency(id: "gg.jte:jte:3.2.1")
       dependency(id: "gg.jte:jte-runtime:3.2.1")
       dependency(id: "org.lattejava:http:0.4.0")
-      dependency(id: "org.lattejava:jwt:0.2.0")
+      dependency(id: "org.lattejava:jwt:0.3.0")
     }
     group(name: "test-compile", export: false) {
       dependency(id: "io.avaje:avaje-applog:1.2")
@@ -40,7 +40,7 @@ project(group: "org.lattejava", name: "web", version: "0.13.0", licenses: ["MIT"
 
 // Plugins
 dependency = loadPlugin(id: "org.lattejava.plugin:dependency:0.6.0")
-file = loadPlugin(id: "org.lattejava.plugin:file:0.6.0")
+file = loadPlugin(id: "org.lattejava.plugin:file:0.6.2")
 idea = loadPlugin(id: "org.lattejava.plugin:idea:0.6.1")
 java = loadPlugin(id: "org.lattejava.plugin:java:0.6.0")
 javaTestNG = loadPlugin(id: "org.lattejava.plugin:java-testng:0.6.0")
