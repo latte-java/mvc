@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `AuthChallenge.unauthenticated` no longer takes a `retryable` argument, and the `ssr` profile no longer answers an invalid access token with a meta-refresh page that reloads the URL with a `csroidcredirect` parameter. That page existed to get the `SameSite=Strict` refresh token sent on a second request. With a `Lax` refresh token the first request has it, so the request refreshes or redirects to the login path directly. A custom `AuthChallenge` must drop the parameter.
+- The OIDC refresh token cookie is `SameSite=Lax`. It was `SameSite=Strict`, which made a browser withhold it when the user followed a link from another site.
+
 ## [0.14.0] - 2026-12-17
 
 ### Changed

@@ -56,6 +56,40 @@ public class LogoutTest extends BaseOIDCTest {
   }
 
   @Test
+  public void logoutPath_withLogoutEndpoint_post_writesMetaRefreshToIdP() throws Exception {
+    // Use case: Logging out with a form POST answers with a meta-refresh page to the IdP's logout endpoint instead of a
+    // redirect, so a strict CSP form-action does not block it.
+    try (var web = new Web()) {
+      web.install(sessionEndpoints);
+      web.start(PORT);
+
+      try (HttpClient client = HttpClient.newBuilder()
+                                         .followRedirects(HttpClient.Redirect.NEVER)
+                                         .build()) {
+        HttpRequest req = HttpRequest.newBuilder(URI.create(BASE_URL + "/logout"))
+                                     .header("Cookie", "id_token=opaque-id-token")
+                                     .POST(HttpRequest.BodyPublishers.noBody())
+                                     .build();
+        HttpResponse<String> res = client.send(req, HttpResponse.BodyHandlers.ofString());
+        assertEquals(res.statusCode(), 200);
+        assertEquals(res.headers().firstValue("Content-Type").orElse(null), "text/html; charset=utf-8");
+
+        Matcher m = Pattern.compile("<meta http-equiv=\"refresh\" content=\"0; url=([^\"]+)\">").matcher(res.body());
+        assertTrue(m.find(), "Expected a meta-refresh tag in: " + res.body());
+
+        URI uri = URI.create(m.group(1));
+        String base = uri.getScheme() + "://" + uri.getAuthority() + uri.getPath();
+        assertEquals(base, FA_BASE_URL + "/oauth2/logout/" + STANDARD_TENANT_ID);
+
+        Map<String, String> params = parseQuery(uri.getRawQuery());
+        assertEquals(params.get("post_logout_redirect_uri"), BASE_URL + "/oidc/logout-return");
+        assertEquals(params.get("client_id"), STANDARD_APP_ID);
+        assertEquals(params.get("id_token_hint"), "opaque-id-token");
+      }
+    }
+  }
+
+  @Test
   public void logoutPath_withoutLogoutEndpoint_clearedCookies_omitSecureFlag_overHttp() throws Exception {
     // Use case: When there's no IdP logout endpoint, logging out over plain HTTP clears the cookies without the Secure
     // flag so browsers honor the clear.

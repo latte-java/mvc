@@ -25,7 +25,7 @@ public class RefreshTest extends BaseOIDCTest {
   private static Middleware rotatingSessionEndpoints;
 
   @BeforeClass
-  public static void setupOIDC() {
+  public static void setupRefreshOIDC() {
     var fastConfig = OIDCConfig.builder()
                                .issuer(STANDARD_ISSUER)
                                .clientId(FAST_APP_ID)
@@ -104,8 +104,8 @@ public class RefreshTest extends BaseOIDCTest {
 
   @Test
   public void invalidAccessToken_noRefreshTokenCookie_clearsAuthCookies_redirectsToLogin() throws Exception {
-    // Use case: An invalid access token with no refresh token on the same-site follow-up redirects to the login page,
-    // saving the return-to URL without the guard parameter and clearing the token cookies.
+    // Use case: An invalid access token with no refresh token redirects to the login page, saving the return-to URL and
+    // clearing the token cookies.
     try (var web = new Web()) {
       web.install(sessionEndpoints);
       web.prefix("/protected", p -> {
@@ -114,8 +114,7 @@ public class RefreshTest extends BaseOIDCTest {
       });
       web.start(PORT);
 
-      // The guard param stands in for the same-site follow-up that comes after the cross-site interstitial.
-      HttpResponse<String> res = get("/protected/page?csroidcredirect=1", "access_token=tampered");
+      HttpResponse<String> res = get("/protected/page", "access_token=tampered");
       assertLoginRedirect(res);
 
       for (String name : List.of("access_token", "id_token", "refresh_token")) {

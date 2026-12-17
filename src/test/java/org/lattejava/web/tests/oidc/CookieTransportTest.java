@@ -49,7 +49,8 @@ public class CookieTransportTest extends BaseWebTest {
 
   @Test
   public void writesSetsThreeCookies() throws Exception {
-    // Use case: Writing tokens with the default browser token writer sets a cookie for each token with its value.
+    // Use case: Writing tokens with the default browser token writer sets a cookie for each token with its value. Each
+    // is SameSite=Lax, so the browser sends it when the user follows a link from another site.
     var writer = BrowserSettings.builder().build().tokenWriter();
 
     try (var web = new Web()) {
@@ -66,6 +67,7 @@ public class CookieTransportTest extends BaseWebTest {
         Cookie c = getCookie(res, pair[0]);
         assertNotNull(c, "Expected Set-Cookie for [" + pair[0] + "]");
         assertEquals(c.getValue(), pair[1], "Expected value [" + pair[1] + "] for cookie [" + pair[0] + "]");
+        assertEquals(c.getSameSite(), Cookie.SameSite.Lax, "Expected SameSite=Lax for cookie [" + pair[0] + "]");
       }
     }
   }

@@ -8,8 +8,7 @@ import module org.lattejava.http;
 
 /**
  * Communicates authentication/authorization outcomes to the client in the profile's dialect — HTML/redirects for SSR,
- * status codes for SPA and API. Receives the {@link TokenWriter} so it can clear credentials when appropriate, and a
- * {@code retryable} flag used only by the SSR meta-refresh interstitial.
+ * status codes for SPA and API. Receives the {@link TokenWriter} so it can clear credentials when appropriate.
  *
  * @author Brian Pontarelli
  */
@@ -26,14 +25,12 @@ public interface AuthChallenge {
   /**
    * Responds to an authentication failure (no valid token is present or the token cannot be refreshed).
    *
-   * @param req       The current request.
-   * @param res       The response.
-   * @param writer    The token writer, so the challenge can clear credentials when appropriate.
-   * @param retryable {@code true} when the failure may be transient (e.g., an expired JWT on a cross-site navigation
-   *                  that hasn't yet received a refreshed cookie); triggers the SSR meta-refresh interstitial.
+   * @param req    The current request.
+   * @param res    The response.
+   * @param writer The token writer, so the challenge can clear credentials when appropriate.
    * @throws Exception if the response cannot be written.
    */
-  void unauthenticated(HTTPRequest req, HTTPResponse res, TokenWriter writer, boolean retryable) throws Exception;
+  void unauthenticated(HTTPRequest req, HTTPResponse res, TokenWriter writer) throws Exception;
 
   /**
    * Responds when the IdP is unreachable and token validation cannot complete.

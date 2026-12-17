@@ -20,12 +20,6 @@ import static org.testng.Assert.*;
  * client id.
  */
 public class OpaqueTokenValidationTest extends BaseOIDCTest {
-  /**
-   * The guard parameter the redirect challenge appends to interstitial follow-up URLs. Pinned here because it is part
-   * of the observable wire format.
-   */
-  private static final String CSR_REDIRECT_PARAM = "csroidcredirect";
-
   private static final int MOCK_PORT = 9099;
 
   private static OIDC<JWT> opaqueOIDC;
@@ -93,8 +87,7 @@ public class OpaqueTokenValidationTest extends BaseOIDCTest {
         });
         web.start(PORT);
 
-        // The guard param skips the SameSite interstitial so the absence of a refresh token is treated as final.
-        HttpResponse<String> res = get("/protected/page?" + CSR_REDIRECT_PARAM + "=1", "access_token=any-opaque-token");
+        HttpResponse<String> res = get("/protected/page", "access_token=any-opaque-token");
         assertEquals(res.statusCode(), 302);
         assertEquals(res.headers().firstValue("Location").orElse(null), "/login");
       }
@@ -112,8 +105,7 @@ public class OpaqueTokenValidationTest extends BaseOIDCTest {
       });
       web.start(PORT);
 
-      // The guard param stands in for the same-site follow-up, where a missing refresh token is final.
-      HttpResponse<String> res = get("/protected/page?" + CSR_REDIRECT_PARAM + "=1", "access_token=tampered");
+      HttpResponse<String> res = get("/protected/page", "access_token=tampered");
       assertEquals(res.statusCode(), 302);
       assertEquals(res.headers().firstValue("Location").orElse(null), "/login");
     }
