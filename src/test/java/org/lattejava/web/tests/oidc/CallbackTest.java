@@ -16,6 +16,13 @@ import static org.testng.Assert.*;
 public class CallbackTest extends BaseOIDCTest {
   private static final int MOCK_PORT = 9099;
 
+  private static final String TOKEN_RESPONSE = """
+      {
+        "access_token": "{{accessToken}}",
+        "id_token": "{{idToken}}",
+        "expires_in": 3600
+      }""";
+
   private static void assertAuthCookies(HttpResponse<String> res) {
     Cookie access = getCookie(res, "access_token");
     assertNotNull(access, "Expected access_token cookie");
@@ -33,6 +40,14 @@ public class CallbackTest extends BaseOIDCTest {
     assertEquals(refresh.getMaxAge(), Long.valueOf(Duration.ofDays(30).toSeconds()));
   }
 
+  private static void assertLoginStateCleared(HttpResponse<String> res) {
+    for (String name : List.of("oidc_state", "oidc_return_to")) {
+      Cookie c = getCookie(res, name);
+      assertNotNull(c, "Expected clear-cookie for [" + name + "]");
+      assertEquals(c.getMaxAge(), Long.valueOf(0L), "Expected Max-Age=0 for [" + name + "]");
+    }
+  }
+
   private static void assertExpiresIn(Long actual) {
     assertNotNull(actual);
     assertTrue(actual >= 3600L - 5 && actual <= 3600L,
@@ -46,6 +61,31 @@ public class CallbackTest extends BaseOIDCTest {
     Map<String, String> params = parseQuery(URI.create(location).getRawQuery());
     assertEquals(params.get("oidc_error"), expectedCode);
     assertEquals(params.get("oidc_error_description"), expectedDescription);
+  }
+
+  /**
+   * Builds session endpoints for the standard app that discover everything from FusionAuth, so ID and access tokens
+   * verify against its real keys, but exchange the code at the given token endpoint.
+   */
+  private static Middleware sessionEndpointsWithTokenEndpoint(URI tokenEndpoint) {
+    return OIDC.sessionEndpoints(OIDCConfig.builder()
+                                           .issuer(STANDARD_ISSUER)
+                                           .clientId(STANDARD_APP_ID)
+                                           .clientSecret(STANDARD_APP_SECRET)
+                                           .tokenEndpoint(tokenEndpoint)
+                                           .build());
+  }
+
+  @DataProvider
+  public static Object[][] unverifiedTokenResponses() {
+    UnaryOperator<String> asIssued = UnaryOperator.identity();
+    return new Object[][]{
+        {"ID token altered after signing", (UnaryOperator<String>) ForgedTokens::alterSubject, asIssued, "invalid_id_token", "Invalid ID token"},
+        {"ID token signed by a foreign key", (UnaryOperator<String>) ForgedTokens::signWithForeignKey, asIssued, "invalid_id_token", "Invalid ID token"},
+        {"ID token unsigned", (UnaryOperator<String>) ForgedTokens::unsigned, asIssued, "invalid_id_token", "Invalid ID token"},
+        {"access token altered after signing", asIssued, (UnaryOperator<String>) ForgedTokens::alterSubject, "invalid_access_token", "Invalid access token"},
+        {"access token signed by a foreign key", asIssued, (UnaryOperator<String>) ForgedTokens::signWithForeignKey, "invalid_access_token", "Invalid access token"}
+    };
   }
 
   /**
@@ -238,6 +278,7 @@ public class CallbackTest extends BaseOIDCTest {
       assertEquals(res.headers().firstValue("Location").orElse(null), "/dashboard?tab=billing");
 
       assertAuthCookies(res);
+      assertLoginStateCleared(res);
     }
   }
 
@@ -257,6 +298,7 @@ public class CallbackTest extends BaseOIDCTest {
       assertEquals(res.headers().firstValue("Location").orElse(null), "/");
 
       assertAuthCookies(res);
+      assertLoginStateCleared(res);
     }
   }
 
@@ -324,6 +366,54 @@ public class CallbackTest extends BaseOIDCTest {
 
         HttpResponse<String> res = get("/oidc/return?code=code&state=abc", "oidc_state=abc");
         assertOIDCErrorRedirect(res, "token_exchange_failed", "Token exchange failed");
+      }
+    }
+  }
+
+  @Test
+  public void tokenEndpointUnreachable_redirectsWithTokenExchangeFailedError() throws Exception {
+    // Use case: A code exchange that can't reach the token endpoint redirects to the landing page with a
+    // token-exchange-failed error and clears the login state.
+    int closedPort;
+    try (var socket = new ServerSocket(0)) {
+      closedPort = socket.getLocalPort();
+    }
+
+    try (var web = new Web()) {
+      web.install(sessionEndpointsWithTokenEndpoint(URI.create("http://localhost:" + closedPort + "/oauth2/token")));
+      web.start(PORT);
+
+      HttpResponse<String> res = get("/oidc/return?code=code&state=abc", "oidc_state=abc; oidc_return_to=/dashboard");
+      assertOIDCErrorRedirect(res, "token_exchange_failed", "Token exchange failed");
+      assertLoginStateCleared(res);
+    }
+  }
+
+  @Test(dataProvider = "unverifiedTokenResponses")
+  public void tokenResponseFailsVerification_redirectsWithError(String forgery, UnaryOperator<String> forgeIDToken,
+                                                                UnaryOperator<String> forgeAccessToken,
+                                                                String expectedCode, String expectedDescription)
+      throws Exception {
+    // Use case: A token response whose ID token, or whose access token when access tokens are validated, doesn't
+    // verify against the issuer's keys redirects to the landing page with the matching error, clears the login state
+    // and sets no auth cookies.
+    Tokens tokens = FIXTURE.login(USER_EMAIL, DEFAULT_PASSWORD);
+
+    try (MockIdP mock = new MockIdP(MOCK_PORT)) {
+      // The token endpoint returns the issued tokens with one of them forged.
+      mock.onTokenEndpoint(200, TOKEN_RESPONSE.replace("{{accessToken}}", forgeAccessToken.apply(tokens.accessToken()))
+                                              .replace("{{idToken}}", forgeIDToken.apply(tokens.idToken())));
+
+      try (var web = new Web()) {
+        web.install(sessionEndpointsWithTokenEndpoint(URI.create(mock.issuer() + "/oauth2/token")));
+        web.start(PORT);
+
+        HttpResponse<String> res = get("/oidc/return?code=code&state=abc", "oidc_state=abc; oidc_return_to=/dashboard");
+        assertOIDCErrorRedirect(res, expectedCode, expectedDescription);
+        assertLoginStateCleared(res);
+        for (String name : List.of("access_token", "id_token", "refresh_token")) {
+          assertEquals(getCookie(res, name).getMaxAge(), Long.valueOf(0L), forgery + ": expected [" + name + "] cleared");
+        }
       }
     }
   }
