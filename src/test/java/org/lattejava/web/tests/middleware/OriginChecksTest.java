@@ -261,6 +261,41 @@ public class OriginChecksTest extends BaseWebTest {
     }
   }
 
+  @DataProvider
+  public Object[][] originComparisons() {
+    List<URI> https = List.of(URI.create("https://app.example.com"));
+    List<URI> httpDefaultPort = List.of(URI.create("http://app.example.com:80"));
+    return new Object[][]{
+        // Allowed origin derived from the request's own base URL
+        {null, "http://localhost:" + (PORT + 1), 403},
+        {null, "https://localhost:" + PORT, 403},
+        {null, "http://localhost", 403},
+        {null, "http://127.0.0.1:" + PORT, 403},
+        {null, "http://localhost.evil.com:" + PORT, 403},
+        // Explicit allowed list
+        {https, "http://app.example.com", 403},
+        {https, "https://app.example.com:8443", 403},
+        {https, "https://api.app.example.com", 403},
+        {httpDefaultPort, "http://app.example.com", 201},
+        {httpDefaultPort, "http://app.example.com:8080", 403},
+    };
+  }
+
+  @Test(dataProvider = "originComparisons")
+  public void post_originComparedBySchemeHostAndPort(List<URI> allowedOrigins, String origin, int expectedStatus)
+      throws Exception {
+    // Use case: An unsafe request reaches the handler only when its origin equals an allowed origin in scheme, host
+    // and port once case and default ports are canonicalized, and any other difference is rejected with 403.
+    try (var web = new Web()) {
+      web.install(allowedOrigins == null ? new OriginChecks() : new OriginChecks(allowedOrigins));
+      web.post("/x", (_, res) -> res.setStatus(201));
+      web.start(PORT);
+
+      HttpResponse<String> response = sendWithHeader("POST", "/x", "Origin", origin);
+      assertEquals(response.statusCode(), expectedStatus);
+    }
+  }
+
   @Test
   public void post_originNullLiteral_returns403() throws Exception {
     // Use case: The literal null Origin that browsers send for opaque origins is rejected with 403.

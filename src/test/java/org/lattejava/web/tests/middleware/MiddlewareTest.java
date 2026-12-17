@@ -213,6 +213,21 @@ public class MiddlewareTest extends BaseWebTest {
   }
 
   @Test
+  public void middleware_filtered_runsOnlyUnderPrefix() throws Exception {
+    // Use case: A FilteredMiddleware runs its wrapped middleware, which can stop the request, only for paths under its
+    // prefix, and every other path goes straight to the rest of the chain.
+    try (var web = new Web()) {
+      web.install(new FilteredMiddleware("/admin", (_, res, _) -> res.setStatus(401)));
+      web.get("/admin/users", (_, res) -> res.setStatus(200));
+      web.get("/public", (_, res) -> res.setStatus(200));
+      web.start(PORT);
+
+      assertEquals(send("GET", "/admin/users").statusCode(), 401);
+      assertEquals(send("GET", "/public").statusCode(), 200);
+    }
+  }
+
+  @Test
   public void middleware_installAfterRouteInSamePrefix_stillApplies() throws Exception {
     // Use case: Middleware installed in a prefix after its route is registered still runs before that route's handler.
     try (var web = new Web()) {
