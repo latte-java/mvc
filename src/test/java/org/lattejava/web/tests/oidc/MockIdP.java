@@ -69,25 +69,28 @@ public class MockIdP implements AutoCloseable {
   }
 
   private void handleDiscovery(HTTPRequest req, HTTPResponse res) throws Exception {
-    StringBuilder b = new StringBuilder("{");
-    b.append("\"issuer\":\"").append(issuer).append("\",");
-    b.append("\"authorization_endpoint\":\"").append(issuer).append("/oauth2/authorize\",");
-    b.append("\"token_endpoint\":\"").append(issuer).append("/oauth2/token\",");
-    if (includeUserinfoEndpoint) {
-      b.append("\"userinfo_endpoint\":\"").append(issuer).append("/oauth2/userinfo\",");
-    }
-    b.append("\"introspection_endpoint\":\"").append(issuer).append("/oauth2/introspect\",");
-    b.append("\"jwks_uri\":\"").append(issuer).append("/.well-known/jwks.json\"");
-    b.append("}");
+    String userinfo = includeUserinfoEndpoint ? """
+        "userinfo_endpoint": "{{issuer}}/oauth2/userinfo",""" : "";
+    String discovery = """
+        {
+          "issuer": "{{issuer}}",
+          "authorization_endpoint": "{{issuer}}/oauth2/authorize",
+          "token_endpoint": "{{issuer}}/oauth2/token",
+          {{userinfo}}
+          "introspection_endpoint": "{{issuer}}/oauth2/introspect",
+          "jwks_uri": "{{issuer}}/.well-known/jwks.json"
+        }""".replace("{{userinfo}}", userinfo)
+            .replace("{{issuer}}", issuer);
     res.setStatus(200);
     res.setContentType("application/json");
-    res.getWriter().write(b.toString());
+    res.getWriter().write(discovery);
   }
 
   private void handleJWKS(HTTPRequest req, HTTPResponse res) throws Exception {
     res.setStatus(200);
     res.setContentType("application/json");
-    res.getWriter().write("{\"keys\":[]}");
+    res.getWriter().write("""
+        {"keys":[]}""");
   }
 
   private void writeMock(HTTPResponse res, MockResponse mock) throws Exception {

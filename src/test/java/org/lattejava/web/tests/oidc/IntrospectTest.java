@@ -25,7 +25,8 @@ public class IntrospectTest extends BaseOIDCTest {
   public void clientError_returns401() throws Exception {
     // Use case: An introspection client error is treated as an inactive token and returns 401.
     try (MockIdP mock = new MockIdP(MOCK_PORT)) {
-      mock.onIntrospectEndpoint(400, "{\"error\":\"invalid_request\"}");
+      mock.onIntrospectEndpoint(400, """
+          {"error":"invalid_request"}""");
       assertEquals(introspectStatus(mock), 401);
     }
   }
@@ -40,7 +41,8 @@ public class IntrospectTest extends BaseOIDCTest {
   public void inactiveResponse_returns401() throws Exception {
     // Use case: An introspection result that reports the token inactive returns 401.
     try (MockIdP mock = new MockIdP(MOCK_PORT)) {
-      mock.onIntrospectEndpoint(200, "{\"active\":false}");
+      mock.onIntrospectEndpoint(200, """
+          {"active":false}""");
       assertEquals(introspectStatus(mock), 401);
     }
   }
@@ -49,7 +51,8 @@ public class IntrospectTest extends BaseOIDCTest {
   public void serverError_returns503() throws Exception {
     // Use case: An introspection server error means the IdP is unavailable and returns 503.
     try (MockIdP mock = new MockIdP(MOCK_PORT)) {
-      mock.onIntrospectEndpoint(500, "{\"error\":\"server_error\"}");
+      mock.onIntrospectEndpoint(500, """
+          {"error":"server_error"}""");
       assertEquals(introspectStatus(mock), 503);
     }
   }

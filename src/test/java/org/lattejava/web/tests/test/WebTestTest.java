@@ -164,7 +164,8 @@ public class WebTestTest extends BaseWebTest {
     // Use case: One WebTest chains several GET requests with resets between them, and string and JSON body assertions
     // pass on each response.
     try (var _ = new Web().get("/", (_, res) -> res.getWriter().write("Hello, World!"))
-                          .get("/json", (_, res) -> res.getWriter().write("{\"foo\": \"bar\"}"))
+                          .get("/json", (_, res) -> res.getWriter().write("""
+                              {"foo": "bar"}"""))
                           .start(PORT)) {
       var string = new StringBodyAsserter();
       var json = new JSONBodyAsserter();
@@ -193,7 +194,8 @@ public class WebTestTest extends BaseWebTest {
             .withURLParameter("one", "two")
             .get("/json")
             .assertBodyAs(json, j -> j.hasElement("/foo")
-                                      .equalTo("{\"foo\": \"bar\"}"));
+                                      .equalTo("""
+                                          {"foo": "bar"}"""));
     }
   }
 

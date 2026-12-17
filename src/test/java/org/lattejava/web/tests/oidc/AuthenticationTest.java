@@ -94,7 +94,8 @@ public class AuthenticationTest extends BaseWebTest {
   public void api_networkError_returns503NoSetCookie() throws Exception {
     // Use case: An API request whose introspection fails with a server error returns 503 without setting any cookies.
     try (MockIdP mock = new MockIdP(MOCK_PORT)) {
-      mock.onIntrospectEndpoint(500, "{\"error\":\"server_error\"}");
+      mock.onIntrospectEndpoint(500, """
+          {"error":"server_error"}""");
       // Turn off local validation so the token goes to introspection, where the server error becomes a 503.
       OIDC<?> mockApi = OIDC.api(OIDCConfig.builder()
                                            .issuer(mock.issuer())
@@ -152,7 +153,8 @@ public class AuthenticationTest extends BaseWebTest {
   public void spa_networkError_returns503() throws Exception {
     // Use case: A SPA request whose introspection fails with a server error returns 503.
     try (MockIdP mock = new MockIdP(MOCK_PORT)) {
-      mock.onIntrospectEndpoint(500, "{\"error\":\"server_error\"}");
+      mock.onIntrospectEndpoint(500, """
+          {"error":"server_error"}""");
       // Turn off local validation so the token goes to introspection, where the server error becomes a 503.
       OIDC<?> mockSpa = OIDC.spa(OIDCConfig.builder()
                                            .issuer(mock.issuer())
@@ -213,7 +215,8 @@ public class AuthenticationTest extends BaseWebTest {
   public void ssr_networkError_returns503HTML() throws Exception {
     // Use case: A server-rendered page request whose introspection fails with a server error returns a 503 HTML page.
     try (MockIdP mock = new MockIdP(MOCK_PORT)) {
-      mock.onIntrospectEndpoint(500, "{\"error\":\"server_error\"}");
+      mock.onIntrospectEndpoint(500, """
+          {"error":"server_error"}""");
       // Turn off local validation so the token goes to introspection, where the server error becomes a 503 page.
       OIDC<?> mockSsr = OIDC.ssr(OIDCConfig.builder()
                                            .issuer(mock.issuer())

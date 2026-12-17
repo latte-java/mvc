@@ -53,7 +53,8 @@ public class ExceptionHandlerTest extends BaseWebTest {
 
       HttpResponse<String> response = send("GET", "/bad");
       assertEquals(response.statusCode(), 400);
-      assertEquals(response.body(), "{\"error\":\"BadRequestException\", \"message\":\"nope\"}");
+      assertEquals(response.body(), """
+          {"error":"BadRequestException", "message":"nope"}""");
     }
   }
 
@@ -70,7 +71,8 @@ public class ExceptionHandlerTest extends BaseWebTest {
 
       HttpResponse<String> response = send("GET", "/forbidden");
       assertEquals(response.statusCode(), 403);
-      assertEquals(response.body(), "{\"error\":\"ForbiddenException\", \"message\":\"denied\"}");
+      assertEquals(response.body(), """
+          {"error":"ForbiddenException", "message":"denied"}""");
     }
   }
 
@@ -81,7 +83,9 @@ public class ExceptionHandlerTest extends BaseWebTest {
       int status = ((HTTPException) e).status();
       res.setStatus(status);
       res.setHeader("Content-Type", "application/json");
-      res.getWriter().write("{\"status\":" + status + ",\"error\":\"" + e.getMessage() + "\"}");
+      res.getWriter().write("""
+          {"status":{{status}},"error":"{{message}}"}""".replace("{{status}}", String.valueOf(status))
+                                                       .replace("{{message}}", e.getMessage()));
     };
 
     try (var web = new Web()) {
@@ -93,7 +97,8 @@ public class ExceptionHandlerTest extends BaseWebTest {
 
       HttpResponse<String> response = send("GET", "/bad");
       assertEquals(response.statusCode(), 400);
-      assertEquals(response.body(), "{\"status\":400,\"error\":\"bad input\"}");
+      assertEquals(response.body(), """
+          {"status":400,"error":"bad input"}""");
     }
   }
 
@@ -124,7 +129,8 @@ public class ExceptionHandlerTest extends BaseWebTest {
       // A type without a per-type renderer still falls through to the default renderer.
       HttpResponse<String> bad = send("GET", "/bad");
       assertEquals(bad.statusCode(), 400);
-      assertEquals(bad.body(), "{\"error\":\"BadRequestException\", \"message\":\"falls through to default\"}");
+      assertEquals(bad.body(), """
+          {"error":"BadRequestException", "message":"falls through to default"}""");
     }
   }
 

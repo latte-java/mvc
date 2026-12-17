@@ -56,7 +56,8 @@ public class OpaqueTokenValidationTest extends BaseOIDCTest {
                                  .validateAccessToken(false)
                                  .build();
       OIDC<JWT> mockOIDC = OIDC.ssr(mockConfig);
-      mock.onIntrospectEndpoint(200, "{\"active\":true,\"aud\":\"c\"}");
+      mock.onIntrospectEndpoint(200, """
+          {"active":true,"aud":"c"}""");
 
       try (var web = new Web()) {
         web.install(OIDC.sessionEndpoints(mockConfig));
@@ -83,7 +84,8 @@ public class OpaqueTokenValidationTest extends BaseOIDCTest {
                                  .validateAccessToken(false)
                                  .build();
       OIDC<JWT> mockOIDC = OIDC.ssr(mockConfig);
-      mock.onIntrospectEndpoint(200, "{\"active\":true,\"aud\":\"some-other-audience\"}");
+      mock.onIntrospectEndpoint(200, """
+          {"active":true,"aud":"some-other-audience"}""");
 
       try (var web = new Web()) {
         web.install(OIDC.sessionEndpoints(mockConfig));
@@ -130,7 +132,8 @@ public class OpaqueTokenValidationTest extends BaseOIDCTest {
                                  .validateAccessToken(false)
                                  .build();
       OIDC<JWT> mockOIDC = OIDC.ssr(mockConfig);
-      mock.onIntrospectEndpoint(500, "{\"error\":\"server_error\"}");
+      mock.onIntrospectEndpoint(500, """
+          {"error":"server_error"}""");
 
       try (var web = new Web()) {
         web.install(OIDC.sessionEndpoints(mockConfig));

@@ -21,7 +21,8 @@ public class APIAuthenticatedTest extends BaseOIDCTest {
     // Use case: A bearer token that can't be verified against the JWKS returns 401, even when introspection would
     // report it active.
     try (MockIdP mock = new MockIdP(MOCK_PORT)) {
-      mock.onIntrospectEndpoint(200, "{\"active\":true}");
+      mock.onIntrospectEndpoint(200, """
+          {"active":true}""");
       OIDC<?> mockApi = OIDC.api(OIDCConfig.builder().issuer(mock.issuer()).clientId("c").clientSecret("s").build());
 
       try (var web = new Web()) {
@@ -88,8 +89,10 @@ public class APIAuthenticatedTest extends BaseOIDCTest {
   public void inactiveToken_refreshFails_returns401() throws Exception {
     // Use case: An inactive access token whose refresh is rejected by the IdP returns 401.
     try (MockIdP mock = new MockIdP(MOCK_PORT)) {
-      mock.onIntrospectEndpoint(200, "{\"active\":false}");
-      mock.onTokenEndpoint(400, "{\"error\":\"invalid_grant\"}");
+      mock.onIntrospectEndpoint(200, """
+          {"active":false}""");
+      mock.onTokenEndpoint(400, """
+          {"error":"invalid_grant"}""");
       OIDC<?> mockApi = OIDC.api(OIDCConfig.builder().issuer(mock.issuer()).clientId("c").clientSecret("s").build());
 
       try (var web = new Web()) {
@@ -134,7 +137,8 @@ public class APIAuthenticatedTest extends BaseOIDCTest {
   public void introspectionNetworkError_returns503() throws Exception {
     // Use case: An introspection endpoint that fails with a server error returns 503 because the IdP is unavailable.
     try (MockIdP mock = new MockIdP(MOCK_PORT)) {
-      mock.onIntrospectEndpoint(500, "{\"error\":\"server_error\"}");
+      mock.onIntrospectEndpoint(500, """
+          {"error":"server_error"}""");
       // Use validateAccessToken=false so that every non-null token reaches the introspect endpoint.
       OIDC<?> mockApi = OIDC.api(OIDCConfig.builder()
                                            .issuer(mock.issuer())
@@ -194,8 +198,10 @@ public class APIAuthenticatedTest extends BaseOIDCTest {
   public void refreshedToken_undecodable_returns401() throws Exception {
     // Use case: A successful refresh that yields an access token that can't be verified returns 401.
     try (MockIdP mock = new MockIdP(MOCK_PORT)) {
-      mock.onIntrospectEndpoint(200, "{\"active\":false}");
-      mock.onTokenEndpoint(200, "{\"access_token\":\"refreshed.but.undecodable\",\"expires_in\":3600}");
+      mock.onIntrospectEndpoint(200, """
+          {"active":false}""");
+      mock.onTokenEndpoint(200, """
+          {"access_token":"refreshed.but.undecodable","expires_in":3600}""");
       OIDC<?> mockApi = OIDC.api(OIDCConfig.builder().issuer(mock.issuer()).clientId("c").clientSecret("s").build());
 
       try (var web = new Web()) {

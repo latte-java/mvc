@@ -202,7 +202,8 @@ public class FlashMessagesTest extends BaseWebTest {
             .assertRedirect(302, "/page")
             .reset(ResetItem.Request);
       // The cookie holds the messages grouped by type.
-      assertEquals(decode(tester.cookies.get("flash").value), "{\"messages\":{\"error\":[\"One\",\"Three\"],\"success\":[\"Two\"]}}");
+      assertEquals(decode(tester.cookies.get("flash").value), """
+          {"messages":{"error":["One","Three"],"success":["Two"]}}""");
 
       // The rendering GET shows the groups and clears the cookie.
       tester.get("/page")
@@ -337,7 +338,8 @@ public class FlashMessagesTest extends BaseWebTest {
       assertEquals(cookie.path, "/");
       assertNull(cookie.maxAge, "The flash cookie should be a session cookie");
       assertTrue(cookie.value.matches("[A-Za-z0-9_-]+"), "The cookie value should be Base64URL: [" + cookie.value + "]");
-      assertEquals(decode(cookie.value), "{\"messages\":{\"info\":[\"Saved!\"]}}");
+      assertEquals(decode(cookie.value), """
+          {"messages":{"info":["Saved!"]}}""");
     }
   }
 
@@ -346,7 +348,8 @@ public class FlashMessagesTest extends BaseWebTest {
     // Use case: A hand-built cookie in the expected format is read, rendered in the cookie's order, and cleared.
     try (var _ = flashServer()) {
       var tester = new WebTest(PORT);
-      tester.withCookie("flash", encode("{\"messages\":{\"info\":[\"Hi\",\"There\"],\"error\":[\"Oops\"]}}"))
+      tester.withCookie("flash", encode("""
+                {"messages": {"info": ["Hi", "There"], "error": ["Oops"]}}"""))
             .get("/page")
             .assertBodyAs(new StringBodyAsserter(), s -> s.equalTo("info:Hi|info:There|error:Oops"))
             .assertResponse(FlashMessagesTest::assertClearsCookie);
@@ -369,36 +372,66 @@ public class FlashMessagesTest extends BaseWebTest {
     }
   }
 
-  @Test
-  public void cookie_handCrafted_wrongShapes_treatedAsEmpty() {
+  @DataProvider
+  public Object[][] wrongShapes() {
+    return new Object[][]{
+        {"""
+            {"messages": {"info": [1, "ok"]}}"""},
+        {"""
+            {"messages": {"info": [true]}}"""},
+        {"""
+            {"messages": {"info": ["ok", {"a": 1}]}}"""},
+        {"""
+            {"messages": {"info": ["ok", ["nested"]]}}"""},
+        {"""
+            {"messages": {"info": "ok"}}"""},
+        {"""
+            {"messages": {"info": 1}}"""},
+        {"""
+            {"messages": {"info": {"a": ["ok"]}}}"""},
+        {"""
+            {"messages": ["ok"]}"""},
+        {"""
+            {"messages": "ok"}"""},
+        {"""
+            {"messages": null}"""},
+        {"""
+            ["ok"]"""},
+    };
+  }
+
+  @Test(dataProvider = "wrongShapes")
+  public void cookie_handCrafted_wrongShapes_treatedAsEmpty(String json) {
     // Use case: A hand-built cookie holding valid JSON in the wrong shape reads as empty and is cleared by the GET.
     try (var _ = flashServer()) {
-      for (String json : List.of("{\"messages\":{\"info\":[1,\"ok\"]}}", "{\"messages\":{\"info\":[true]}}",
-          "{\"messages\":{\"info\":[\"ok\",{\"a\":1}]}}", "{\"messages\":{\"info\":[\"ok\",[\"nested\"]]}}",
-          "{\"messages\":{\"info\":\"ok\"}}", "{\"messages\":{\"info\":1}}", "{\"messages\":{\"info\":{\"a\":[\"ok\"]}}}",
-          "{\"messages\":[\"ok\"]}", "{\"messages\":\"ok\"}", "{\"messages\":null}", "[\"ok\"]")) {
-        var tester = new WebTest(PORT);
-        tester.withCookie("flash", encode(json))
-              .get("/page")
-              .assertBodyAs(new StringBodyAsserter(), StringBodyAsserter::isEmpty)
-              .assertResponse(FlashMessagesTest::assertClearsCookie);
-        assertNull(tester.cookies.get("flash"), "Cookie should be cleared for [" + json + "]");
-      }
+      var tester = new WebTest(PORT);
+      tester.withCookie("flash", encode(json))
+            .get("/page")
+            .assertBodyAs(new StringBodyAsserter(), StringBodyAsserter::isEmpty)
+            .assertResponse(FlashMessagesTest::assertClearsCookie);
+      assertNull(tester.cookies.get("flash"));
     }
   }
 
-  @Test
-  public void cookie_invalidJSON_treatedAsEmpty() {
+  @DataProvider
+  public Object[][] invalidJSON() {
+    return new Object[][]{
+        {"not json"},
+        {"""
+            {"messages": {"info": ["unterminated"]}"""},
+    };
+  }
+
+  @Test(dataProvider = "invalidJSON")
+  public void cookie_invalidJSON_treatedAsEmpty(String json) {
     // Use case: A cookie that decodes to invalid or truncated JSON reads as empty and is cleared by the GET.
     try (var _ = flashServer()) {
-      for (String value : List.of(encode("not json"), encode("{\"messages\":{\"info\":[\"unterminated\"]}"))) {
-        var tester = new WebTest(PORT);
-        tester.withCookie("flash", value)
-              .get("/page")
-              .assertBodyAs(new StringBodyAsserter(), StringBodyAsserter::isEmpty)
-              .assertResponse(FlashMessagesTest::assertClearsCookie);
-        assertNull(tester.cookies.get("flash"), "Cookie should be cleared for [" + value + "]");
-      }
+      var tester = new WebTest(PORT);
+      tester.withCookie("flash", encode(json))
+            .get("/page")
+            .assertBodyAs(new StringBodyAsserter(), StringBodyAsserter::isEmpty)
+            .assertResponse(FlashMessagesTest::assertClearsCookie);
+      assertNull(tester.cookies.get("flash"));
     }
   }
 
@@ -511,7 +544,8 @@ public class FlashMessagesTest extends BaseWebTest {
 
       // A cookie with several types, one of them holding only null.
       var tester = new WebTest(PORT);
-      tester.withCookie("flash", encode("{\"messages\":{\"info\":[\"One\"],\"error\":[\"Two\",\"Three\"],\"warn\":[null]}}"))
+      tester.withCookie("flash", encode("""
+                {"messages": {"info": ["One"], "error": ["Two", "Three"], "warn": [null]}}"""))
             .get("/page")
             .assertHeader("X-Types", "info|error")
             .assertHeader("X-Error", "Two|Three")
@@ -604,7 +638,8 @@ public class FlashMessagesTest extends BaseWebTest {
 
       var tester = new WebTest(PORT);
       // Messages from the cookie and from the request both render.
-      tester.withCookie("flash", encode("{\"messages\":{\"info\":[\"Carried\"]}}"))
+      tester.withCookie("flash", encode("""
+                {"messages": {"info": ["Carried"]}}"""))
             .get("/add-and-render")
             .assertBodyAs(new StringBodyAsserter(), s -> s.equalTo("info:Carried|info:Now"))
             .assertResponse(FlashMessagesTest::assertNoSetCookie);

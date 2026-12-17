@@ -313,7 +313,8 @@ public class CallbackTest extends BaseOIDCTest {
                                  .clientSecret("s")
                                  .build();
       Middleware mockSessionEndpoints = OIDC.sessionEndpoints(mockConfig);
-      mock.onTokenEndpoint(200, "{\"access_token\":\"opaque\",\"id_token\":\"not.a.jwt\",\"expires_in\":3600}");
+      mock.onTokenEndpoint(200, """
+          {"access_token":"opaque","id_token":"not.a.jwt","expires_in":3600}""");
 
       try (var web = new Web()) {
         web.install(mockSessionEndpoints);
@@ -335,7 +336,8 @@ public class CallbackTest extends BaseOIDCTest {
                                  .clientSecret("s")
                                  .build();
       Middleware mockSessionEndpoints = OIDC.sessionEndpoints(mockConfig);
-      mock.onTokenEndpoint(200, "{\"expires_in\":3600}");
+      mock.onTokenEndpoint(200, """
+          {"expires_in":3600}""");
 
       try (var web = new Web()) {
         web.install(mockSessionEndpoints);
@@ -358,7 +360,8 @@ public class CallbackTest extends BaseOIDCTest {
                                  .clientSecret("s")
                                  .build();
       Middleware mockSessionEndpoints = OIDC.sessionEndpoints(mockConfig);
-      mock.onTokenEndpoint(400, "{\"error\":\"invalid_request\"}");
+      mock.onTokenEndpoint(400, """
+          {"error":"invalid_request"}""");
 
       try (var web = new Web()) {
         web.install(mockSessionEndpoints);
