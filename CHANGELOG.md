@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-16
+
 ### Added
 
 - `BrowserSettings.Builder` has `accessTokenCookieName`, `idTokenCookieName` and `refreshTokenCookieName` for renaming the token cookies written by the default cookie transport, for example to `__Host-access_token`. The id token cookie is readable by scripts, so `build()` throws `IllegalStateException` when its name has the `__Http-` or `__Host-Http-` prefix. A `null` name is rejected by the builder method.
