@@ -13,6 +13,48 @@ import module org.testng;
 import static org.testng.Assert.*;
 
 public class LifecycleTest extends BaseWebTest {
+  @DataProvider
+  public static Object[][] callsAfterStart() {
+    return new Object[][]{
+        {(Consumer<Web>) web -> web.get("/after", (_, res) -> res.setStatus(200)),
+            "Cannot register routes after Web has been started"},
+        {(Consumer<Web>) web -> web.route(List.of("GET"), "/another", (_, res) -> res.setStatus(200)),
+            "Cannot register routes after Web has been started"},
+        {(Consumer<Web>) web -> web.prefix("/api", r -> r.get("/users", (_, res) -> res.setStatus(200))),
+            "Cannot register routes after Web has been started"},
+        {(Consumer<Web>) web -> web.baseDir(Path.of("src/test/projects/static-resources")),
+            "Cannot set baseDir after Web has been started"},
+        {(Consumer<Web>) web -> web.injector(LifecycleTest::noInstance),
+            "Cannot set injector after Web has been started"},
+        {(Consumer<Web>) Web::start, "Web has already been started"}
+    };
+  }
+
+  @DataProvider
+  public static Object[][] rootOnlyCalls() {
+    return new Object[][]{
+        {(Consumer<Web>) Web::start, "Cannot call start on a prefix child Web instance"},
+        {(Consumer<Web>) child -> child.start(8080), "Cannot call start on a prefix child Web instance"},
+        {(Consumer<Web>) Web::close, "Cannot call close on a prefix child Web instance"},
+        {(Consumer<Web>) child -> child.injector(LifecycleTest::noInstance),
+            "Cannot call injector on a prefix child Web instance"}
+    };
+  }
+
+  private static <T> T noInstance(Class<T> type) {
+    return null;
+  }
+
+  @Test(dataProvider = "callsAfterStart")
+  public void afterStart_throws(Consumer<Web> call, String message) {
+    // Use case: Registration and configuration calls on a started Web throw IllegalStateException naming the locked
+    // operation.
+    try (var web = new Web().get("/before", (_, res) -> res.setStatus(200))
+                            .start(PORT)) {
+      var e = expectThrows(IllegalStateException.class, () -> call.accept(web));
+      assertEquals(e.getMessage(), message);
+    }
+  }
 
   @Test
   public void childPrefix_afterParentStart_throws() {
@@ -23,12 +65,20 @@ public class LifecycleTest extends BaseWebTest {
       web.prefix("/api", r -> captured[0] = r)
          .start(PORT);
 
-      try {
-        captured[0].get("/users", (_, res) -> res.setStatus(200));
-        fail("Expected IllegalStateException");
-      } catch (IllegalStateException expected) {
-        // expected
-      }
+      var e = expectThrows(IllegalStateException.class,
+          () -> captured[0].get("/users", (_, res) -> res.setStatus(200)));
+      assertEquals(e.getMessage(), "Cannot register routes after Web has been started");
+    }
+  }
+
+  @Test(dataProvider = "rootOnlyCalls")
+  public void child_rootOnlyCall_throws(Consumer<Web> call, String message) {
+    // Use case: A call that only the root Web may make throws IllegalStateException on a prefix child.
+    try (var web = new Web()) {
+      web.prefix("/api", child -> {
+        var e = expectThrows(IllegalStateException.class, () -> call.accept(child));
+        assertEquals(e.getMessage(), message);
+      });
     }
   }
 
@@ -59,55 +109,12 @@ public class LifecycleTest extends BaseWebTest {
   }
 
   @Test
-  public void prefix_afterStart_throws() {
-    // Use case: Adding a prefix group after start() throws IllegalStateException.
-    try (var web = new Web().start(PORT)) {
-      try {
-        web.prefix("/api", r -> r.get("/users", (_, res) -> res.setStatus(200)));
-        fail("Expected IllegalStateException");
-      } catch (IllegalStateException expected) {
-        // expected
-      }
-    }
-  }
-
-  @Test
-  public void route_afterStart_throws() {
-    // Use case: Both the verb shortcuts and route() throw IllegalStateException after start().
-    try (var web = new Web().get("/before", (_, res) -> res.setStatus(200))
-                            .start(PORT)) {
-      // The verb shortcut is locked.
-      try {
-        web.get("/after", (_, res) -> res.setStatus(200));
-        fail("Expected IllegalStateException");
-      } catch (IllegalStateException expected) {
-        // expected
-      }
-
-      // The generic route() is locked too.
-      try {
-        web.route(List.of("GET"), "/another", (_, res) -> res.setStatus(200));
-        fail("Expected IllegalStateException");
-      } catch (IllegalStateException expected) {
-        // expected
-      }
-    }
-  }
-
-  @Test
-  public void start_calledAfterStart_throws() {
-    // Use case: The no-argument start() throws IllegalStateException on a Web already started with a port.
-    try (var web = new Web().start(PORT)) {
-      assertThrows(IllegalStateException.class, web::start);
-    }
-  }
-
-  @Test
   public void start_calledTwice_throws() {
     // Use case: Starting a Web that's already running throws IllegalStateException and leaves its single listener in
     // place.
     try (var web = new Web().start(PORT)) {
-      assertThrows(IllegalStateException.class, () -> web.start(PORT));
+      var e = expectThrows(IllegalStateException.class, () -> web.start(PORT));
+      assertEquals(e.getMessage(), "Web has already been started");
       assertEquals(web.configuration().getListeners().size(), 1);
     }
   }
@@ -116,7 +123,8 @@ public class LifecycleTest extends BaseWebTest {
   public void start_noListeners_throws() {
     // Use case: The no-argument start() on a Web with no listener configured throws IllegalStateException.
     try (var web = new Web()) {
-      assertThrows(IllegalStateException.class, web::start);
+      var e = expectThrows(IllegalStateException.class, web::start);
+      assertEquals(e.getMessage(), "No listeners are configured");
     }
   }
 
@@ -131,7 +139,9 @@ public class LifecycleTest extends BaseWebTest {
 
       try (var web = new Web().get("/a", (_, res) -> res.setStatus(200))) {
         // Starting on the occupied port fails.
-        assertThrows(IllegalStateException.class, () -> web.start(PORT));
+        var e = expectThrows(IllegalStateException.class, () -> web.start(PORT));
+        assertEquals(e.getMessage(),
+            "Unable to start the HTTP server because one of the listeners threw an exception.");
 
         // The Web is still unstarted, so route registration continues to work.
         web.get("/c", (_, res) -> res.setStatus(201));
@@ -181,17 +191,6 @@ public class LifecycleTest extends BaseWebTest {
                           .files("/assets")
                           .start()) {
       assertEquals(send("GET", "/assets/app.css").statusCode(), 200);
-    }
-  }
-
-  @Test
-  public void start_withConfiguration_child_throws() {
-    // Use case: Both start() forms throw IllegalStateException on a prefix child because only the root can start.
-    try (var web = new Web()) {
-      web.prefix("/api", r -> {
-        assertThrows(IllegalStateException.class, r::start);
-        assertThrows(IllegalStateException.class, () -> r.start(8080));
-      });
     }
   }
 

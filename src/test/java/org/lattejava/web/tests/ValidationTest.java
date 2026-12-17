@@ -4,6 +4,7 @@
  */
 package org.lattejava.web.tests;
 
+import module java.base;
 import module org.lattejava.web;
 import module org.testng;
 
@@ -11,168 +12,97 @@ import static org.testng.Assert.*;
 
 @SuppressWarnings("resource")
 public class ValidationTest {
+  private static final Handler OK = (_, res) -> res.setStatus(200);
 
-  // -------------------------------------------------------------------------
-  // Path validation: registration throws IllegalArgumentException
-  // -------------------------------------------------------------------------
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void route_blankMethodEntry_throws() {
-    // Use case: A method list with a whitespace-only entry throws IllegalArgumentException at registration.
-    new Web().route(java.util.List.of("  "), "/test", (_, _) -> {
-    });
+  @DataProvider
+  public static Object[][] conflictingRoutes() {
+    return new Object[][]{
+        {"/test", "/test", "Duplicate route registration for method [GET] on pathSpec [/test]"},
+        {"/users/{id}", "/users/{userId}", "Conflicting parameter names at same position: existing=[id], new=[userId]"}
+    };
   }
 
-  @Test
-  public void route_conflictingParamNames_throws() {
-    // Use case: Reusing a parameter position with a different name than an existing route throws IllegalStateException.
-    var web = new Web();
-    web.get("/users/{id}", (_, res) -> res.setStatus(200));
-    try {
-      web.get("/users/{userId}", (_, res) -> res.setStatus(200));
-      fail("Expected IllegalStateException");
-    } catch (IllegalStateException expected) {
-      // expected
-    }
+  @DataProvider
+  public static Object[][] invalidMethods() {
+    return new Object[][]{
+        {List.of(), "At least one HTTP method is required"},
+        {Collections.singletonList(null), "HTTP method must not be null"},
+        {List.of(""), "HTTP method must not be blank"},
+        {List.of("  "), "HTTP method must not be blank"},
+        {List.of("GET1"), "Invalid HTTP method [GET1]"},
+        {List.of("GET!"), "Invalid HTTP method [GET!]"},
+        {List.of("GE T"), "Invalid HTTP method [GE T]"}
+    };
   }
 
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void route_duplicateParamNames_throws() {
-    // Use case: A path spec that uses the same parameter name twice throws IllegalArgumentException.
-    new Web().get("/users/{id}/posts/{id}", (_, _) -> {
-    });
+  @DataProvider
+  public static Object[][] invalidPathSpecs() {
+    return new Object[][]{
+        // Start of the path spec.
+        {"", "pathSpec must not be empty"},
+        {"users", "pathSpec must start with [/]: [users]"},
+
+        // Literal characters, at the start of a segment and inside one.
+        {"/emoji/%F0%9F%98%80", "pathSpec contains invalid character [%] at position 7: [/emoji/%F0%9F%98%80]"},
+        {"/hello world", "pathSpec contains invalid character [ ] at position 6: [/hello world]"},
+        {"/hello\tworld", "pathSpec contains invalid character [\t] at position 6: [/hello\tworld]"},
+
+        // Braces.
+        {"/users/foo{id}",
+            "Invalid parameter syntax — mixed literal and parameter in segment: [foo] in [/users/foo{id}]"},
+        {"/users/id}", "Invalid parameter syntax (unopened [}]): in [/users/id}]"},
+        {"/users/{", "Invalid parameter syntax (unclosed [{]): in [/users/{]"},
+        {"/users/{id", "Invalid parameter syntax (unclosed [{]): in [/users/{id]"},
+        {"/users/{id}x", "Unexpected content after parameter at position 11 in [/users/{id}x]"},
+
+        // Parameter names.
+        {"/users/{}", "Empty parameter name: [{}] in [/users/{}]"},
+        {"/users/{1abc}", "Invalid parameter name starting with [1] in [/users/{1abc}]"},
+        {"/users/{ id }", "Invalid parameter name starting with [ ] in [/users/{ id }]"},
+        {"/users/{my-id}", "Invalid character [-] in parameter name in [/users/{my-id}]"},
+        {"/users/{id}/posts/{id}", "Duplicate parameter name [id] in pathSpec [/users/{id}/posts/{id}]"}
+    };
   }
 
-  @Test(expectedExceptions = IllegalStateException.class)
-  public void route_duplicateRegistration_throws() {
-    // Use case: Registering a second handler for the same method and path throws IllegalStateException.
-    var web = new Web();
-    web.get("/test", (_, res) -> res.setStatus(200));
-    web.get("/test", (_, res) -> res.setStatus(201));
+  @DataProvider
+  public static Object[][] nullArguments() {
+    return new Object[][]{
+        {(Consumer<Web>) web -> web.route(null, "/test", OK), "methods cannot be null"},
+        {(Consumer<Web>) web -> web.route(List.of("GET"), null, OK), "pathSpec cannot be null"},
+        {(Consumer<Web>) web -> web.route(List.of("GET"), "/test", (Handler) null), "handler cannot be null"},
+        {(Consumer<Web>) web -> web.prefix(null, _ -> {}), "newPrefix cannot be null"},
+        {(Consumer<Web>) web -> web.prefix("/api", null), "group cannot be null"}
+    };
   }
 
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void route_emptyMethods_throws() {
-    // Use case: route() with an empty method list is rejected with IllegalArgumentException.
-    new Web().route(java.util.List.of(), "/test", (_, res) -> res.setStatus(200));
+  @Test(dataProvider = "conflictingRoutes")
+  public void route_conflict_throws(String first, String second, String message) {
+    // Use case: Registering a route that collides with an earlier one throws IllegalStateException naming the
+    // conflict.
+    var web = new Web().get(first, OK);
+    var e = expectThrows(IllegalStateException.class, () -> web.get(second, OK));
+    assertEquals(e.getMessage(), message);
   }
 
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void route_emptyParamName_throws() {
-    // Use case: A parameter with an empty name in the path spec throws IllegalArgumentException.
-    new Web().get("/users/{}", (_, _) -> {
-    });
+  @Test(dataProvider = "invalidMethods")
+  public void route_invalidMethod_throws(List<String> methods, String message) {
+    // Use case: A missing, null, blank or non-token method throws IllegalArgumentException at registration.
+    var e = expectThrows(IllegalArgumentException.class, () -> new Web().route(methods, "/test", OK));
+    assertEquals(e.getMessage(), message);
   }
 
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void route_emptyPath_throws() {
-    // Use case: An empty path spec is rejected with IllegalArgumentException.
-    new Web().get("", (_, _) -> {
-    });
+  @Test(dataProvider = "invalidPathSpecs")
+  public void route_invalidPathSpec_throws(String pathSpec, String message) {
+    // Use case: A path spec that breaks the path grammar throws IllegalArgumentException naming the problem and the
+    // spec.
+    var e = expectThrows(IllegalArgumentException.class, () -> new Web().get(pathSpec, OK));
+    assertEquals(e.getMessage(), message);
   }
 
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void route_methodWithDigits_throws() {
-    // Use case: A method name containing a digit throws IllegalArgumentException.
-    new Web().route(java.util.List.of("GET1"), "/test", (_, _) -> {
-    });
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void route_methodWithInvalidChar_throws() {
-    // Use case: A method name containing punctuation throws IllegalArgumentException.
-    new Web().route(java.util.List.of("GET!"), "/test", (_, _) -> {
-    });
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void route_methodWithWhitespace_throws() {
-    // Use case: A method name with an inner space throws IllegalArgumentException.
-    new Web().route(java.util.List.of("GE T"), "/test", (_, _) -> {
-    });
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void route_mixedLiteralAndParam_throws() {
-    // Use case: A segment that mixes literal text and a parameter throws IllegalArgumentException.
-    new Web().get("/users/foo{id}", (_, _) -> {
-    });
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void route_noLeadingSlash_throws() {
-    // Use case: A path spec without a leading slash throws IllegalArgumentException.
-    new Web().get("users", (_, _) -> {
-    });
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void route_nullMethodEntry_throws() {
-    // Use case: A method list with a null entry throws IllegalArgumentException.
-    var list = new java.util.ArrayList<String>();
-    list.add(null);
-    new Web().route(list, "/test", (_, _) -> {
-    });
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void route_paramNameStartsWithDigit_throws() {
-    // Use case: A parameter name starting with a digit isn't a Java identifier and throws IllegalArgumentException.
-    new Web().get("/users/{1abc}", (_, _) -> {
-    });
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void route_paramNameWithHyphen_throws() {
-    // Use case: A parameter name containing a hyphen breaks Java identifier rules and throws IllegalArgumentException.
-    new Web().get("/users/{my-id}", (_, _) -> {
-    });
-  }
-
-  // -------------------------------------------------------------------------
-  // Method validation
-  // -------------------------------------------------------------------------
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void route_paramNameWithSpace_throws() {
-    // Use case: A parameter name padded with spaces isn't trimmed and throws IllegalArgumentException.
-    new Web().get("/users/{ id }", (_, _) -> {
-    });
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void route_pathWithControlChar_throws() {
-    // Use case: A literal segment containing a control character throws IllegalArgumentException.
-    new Web().get("/hello\tworld", (_, _) -> {
-    });
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void route_pathWithSpace_throws() {
-    // Use case: A literal segment containing an unencoded space is rejected with IllegalArgumentException.
-    new Web().get("/hello world", (_, _) -> {
-    });
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void route_percentInPathSpec_throws() {
-    // Use case: A percent-encoded path spec throws IllegalArgumentException because the percent sign isn't an allowed
-    // path character.
-    new Web().get("/emoji/%F0%9F%98%80", (_, _) -> {
-    });
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void route_unclosedParam_throws() {
-    // Use case: A parameter opened without a closing brace throws IllegalArgumentException.
-    new Web().get("/users/{id", (_, _) -> {
-    });
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void route_unopenedParam_throws() {
-    // Use case: A closing brace with no opening brace throws IllegalArgumentException.
-    new Web().get("/users/id}", (_, _) -> {
-    });
+  @Test(dataProvider = "nullArguments")
+  public void route_nullArgument_throws(Consumer<Web> call, String message) {
+    // Use case: A null argument to route or prefix registration throws NullPointerException naming the argument.
+    var e = expectThrows(NullPointerException.class, () -> call.accept(new Web()));
+    assertEquals(e.getMessage(), message);
   }
 }

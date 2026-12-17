@@ -22,6 +22,43 @@ import static org.testng.Assert.*;
 public class MessagesTest extends BaseWebTest {
   private static final Path WEB_DIR = Path.of("src/test/projects/message-bundles/web");
 
+  @DataProvider
+  public static Object[][] invalidArguments() {
+    var request = new HTTPRequest(new HTTPContext(WEB_DIR), "", "http", PORT, "127.0.0.1");
+    var messages = new Messages(WEB_DIR, "/", Locale.ENGLISH);
+    return new Object[][]{
+        // Request constructors.
+        {(ThrowingRunnable) () -> new Messages((HTTPRequest) null), NullPointerException.class, "req must not be null"},
+        {(ThrowingRunnable) () -> new Messages((HTTPRequest) null, Locale.ENGLISH), NullPointerException.class,
+            "req must not be null"},
+        {(ThrowingRunnable) () -> new Messages(request, null), NullPointerException.class, "locale must not be null"},
+        {(ThrowingRunnable) () -> new Messages(new HTTPRequest()), IllegalStateException.class,
+            "The request has no HTTPContext, so the messages directory cannot be located"},
+
+        // Constructors without a request.
+        {(ThrowingRunnable) () -> new Messages((String) null), NullPointerException.class, "path must not be null"},
+        {(ThrowingRunnable) () -> new Messages((String) null, null), NullPointerException.class,
+            "path must not be null"},
+        {(ThrowingRunnable) () -> new Messages("/", null), NullPointerException.class, "locale must not be null"},
+        {(ThrowingRunnable) () -> new Messages((Path) null, null), NullPointerException.class,
+            "baseDir must not be null"},
+        {(ThrowingRunnable) () -> new Messages(WEB_DIR, null), NullPointerException.class, "path must not be null"},
+        {(ThrowingRunnable) () -> new Messages(null, null, null), NullPointerException.class,
+            "baseDir must not be null"},
+        {(ThrowingRunnable) () -> new Messages(null, "/", Locale.ENGLISH), NullPointerException.class,
+            "baseDir must not be null"},
+        {(ThrowingRunnable) () -> new Messages(WEB_DIR, null, Locale.ENGLISH), NullPointerException.class,
+            "path must not be null"},
+        {(ThrowingRunnable) () -> new Messages(WEB_DIR, "/", null), NullPointerException.class,
+            "locale must not be null"},
+
+        // Lookups.
+        {(ThrowingRunnable) () -> messages.find(null), NullPointerException.class, "key must not be null"},
+        {(ThrowingRunnable) () -> messages.get(null), NullPointerException.class, "key must not be null"},
+        {(ThrowingRunnable) () -> messages.has(null), NullPointerException.class, "key must not be null"}
+    };
+  }
+
   private static Object argument(String value) {
     try {
       return Double.parseDouble(value);
@@ -88,25 +125,13 @@ public class MessagesTest extends BaseWebTest {
     }
   }
 
-  @Test
-  public void constructor_rejectsNulls() {
-    // Use case: Every Messages constructor throws NullPointerException when given a null argument.
-    try (var web = new Web()) {
-      web.baseDir(WEB_DIR)
-         .get("/", (req, res) -> {
-           assertThrows(NullPointerException.class, () -> new Messages((HTTPRequest) null));
-           assertThrows(NullPointerException.class, () -> new Messages(req, null));
-           assertThrows(NullPointerException.class, () -> new Messages((String) null));
-           assertThrows(NullPointerException.class, () -> new Messages((String) null, null));
-           assertThrows(NullPointerException.class, () -> new Messages((Path) null, null));
-           assertThrows(NullPointerException.class, () -> new Messages(null, null, null));
-           res.setStatus(200);
-         })
-         .start(PORT);
-
-      new WebTest(PORT).get("/")
-                       .assertStatus(200);
-    }
+  @Test(dataProvider = "invalidArguments")
+  public void constructor_rejectsInvalidArguments(ThrowingRunnable call, Class<? extends RuntimeException> type,
+                                                  String message) {
+    // Use case: Every constructor and lookup throws NullPointerException naming a null argument, and a request with no
+    // server context throws IllegalStateException.
+    var e = expectThrows(type, call);
+    assertEquals(e.getMessage(), message);
   }
 
   @Test
@@ -139,12 +164,6 @@ public class MessagesTest extends BaseWebTest {
 
     // A missing directory defines nothing
     assertNull(new Messages(WEB_DIR.resolve("nowhere"), "/", Locale.ENGLISH).find("title"));
-
-    // Nulls
-    assertThrows(NullPointerException.class, () -> new Messages(null, "/", Locale.ENGLISH));
-    assertThrows(NullPointerException.class, () -> new Messages(WEB_DIR, null, Locale.ENGLISH));
-    assertThrows(NullPointerException.class, () -> new Messages(WEB_DIR, "/", null));
-    assertThrows(NullPointerException.class, () -> new Messages(WEB_DIR, null));
   }
 
   @Test

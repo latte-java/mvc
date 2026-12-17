@@ -14,6 +14,52 @@ public class CSPTest {
       "font-src 'self' https://fonts.gstatic.com; img-src 'self'; object-src 'none'; base-uri 'self'; " +
       "frame-ancestors 'none'; form-action 'self'; upgrade-insecure-requests";
 
+  @DataProvider
+  public static Object[][] invalidArguments() {
+    return new Object[][]{
+        // Nonce and hash source expressions.
+        {(ThrowingRunnable) () -> CSP.nonce(""), "CSP nonce value must be non-null and non-empty: []"},
+        {(ThrowingRunnable) () -> CSP.nonce(null), "CSP nonce value must be non-null and non-empty: [null]"},
+        {(ThrowingRunnable) () -> CSP.sha256(""), "CSP sha256 digest must be non-null and non-empty: []"},
+        {(ThrowingRunnable) () -> CSP.sha256(null), "CSP sha256 digest must be non-null and non-empty: [null]"},
+        {(ThrowingRunnable) () -> CSP.sha384(""), "CSP sha384 digest must be non-null and non-empty: []"},
+        {(ThrowingRunnable) () -> CSP.sha512(null), "CSP sha512 digest must be non-null and non-empty: [null]"},
+
+        // addDirective and removeDirective validate like directive().
+        {(ThrowingRunnable) () -> CSP.empty().addDirective("Script-Src", CSP.SELF),
+            "CSP directive name is invalid: [Script-Src]"},
+        {(ThrowingRunnable) () -> CSP.empty().addDirective("script-src", "a b"),
+            "CSP source value must not contain [;] or whitespace: [a b]"},
+        {(ThrowingRunnable) () -> CSP.empty().directive("script-src", CSP.SELF).removeDirective("Script-Src", CSP.SELF),
+            "CSP directive name is invalid: [Script-Src]"},
+        {(ThrowingRunnable) () -> CSP.empty().directive("script-src", CSP.SELF).removeDirective("script-src", "a b"),
+            "CSP source value must not contain [;] or whitespace: [a b]"}
+    };
+  }
+
+  @DataProvider
+  public static Object[][] invalidDirectiveNames() {
+    return new Object[][]{
+        {null, "CSP directive name is invalid: [null]"},
+        {"", "CSP directive name is invalid: []"},
+        {"-foo", "CSP directive name is invalid: [-foo]"},
+        {"a b", "CSP directive name is invalid: [a b]"},
+        {"a;b", "CSP directive name is invalid: [a;b]"},
+        {"Script-Src", "CSP directive name is invalid: [Script-Src]"}
+    };
+  }
+
+  @DataProvider
+  public static Object[][] invalidSourceValues() {
+    return new Object[][]{
+        {null, "CSP source value must be non-empty: [null]"},
+        {"", "CSP source value must be non-empty: []"},
+        {"a b", "CSP source value must not contain [;] or whitespace: [a b]"},
+        {"a\tb", "CSP source value must not contain [;] or whitespace: [a\tb]"},
+        {"a;b", "CSP source value must not contain [;] or whitespace: [a;b]"}
+    };
+  }
+
   @Test
   public void addDirective_appendsToExisting() {
     // Use case: addDirective appends a source to an existing directive and keeps the sources already there.
@@ -121,18 +167,6 @@ public class CSPTest {
   public void empty_buildsEmptyString() {
     // Use case: A policy with no directives builds to an empty string.
     assertEquals(CSP.empty().build(), "");
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void nonce_rejectsEmpty() {
-    // Use case: An empty nonce throws IllegalArgumentException.
-    CSP.nonce("");
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void nonce_rejectsNull() {
-    // Use case: A null nonce throws IllegalArgumentException.
-    CSP.nonce(null);
   }
 
   @Test
@@ -243,18 +277,6 @@ public class CSPTest {
     assertEquals(out, "sandbox allow-scripts allow-same-origin");
   }
 
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void sha256_rejectsEmpty() {
-    // Use case: An empty sha256 hash throws IllegalArgumentException.
-    CSP.sha256("");
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void sha256_rejectsNull() {
-    // Use case: A null sha256 hash throws IllegalArgumentException.
-    CSP.sha256(null);
-  }
-
   @Test
   public void sha256_wrapsInQuotesAndPrefix() {
     // Use case: CSP.sha256() returns the hash as a quoted sha256 source expression.
@@ -338,74 +360,27 @@ public class CSPTest {
     assertEquals(csp.build(), "");
   }
 
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void validation_addDirectiveValidates() {
-    // Use case: addDirective validates values like directive() does, so a value containing a space throws
-    // IllegalArgumentException.
-    CSP.empty().addDirective("script-src", "a b");
+  @Test(dataProvider = "invalidArguments")
+  public void validation_invalidArgument_throws(ThrowingRunnable call, String message) {
+    // Use case: Every entry point that takes a source expression or directive name rejects an invalid one with
+    // IllegalArgumentException naming the value.
+    var e = expectThrows(IllegalArgumentException.class, call);
+    assertEquals(e.getMessage(), message);
   }
 
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void validation_rejectsEmptyDirectiveName() {
-    // Use case: An empty directive name throws IllegalArgumentException.
-    CSP.empty().directive("", "'self'");
+  @Test(dataProvider = "invalidDirectiveNames")
+  public void validation_invalidDirectiveName_throws(String name, String message) {
+    // Use case: A directive name that isn't lowercase letters, digits and inner hyphens throws IllegalArgumentException
+    // naming the name, since it would break or split the header.
+    var e = expectThrows(IllegalArgumentException.class, () -> CSP.empty().directive(name, CSP.SELF));
+    assertEquals(e.getMessage(), message);
   }
 
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void validation_rejectsEmptyValue() {
-    // Use case: An empty source value throws IllegalArgumentException.
-    CSP.empty().directive("script-src", "");
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void validation_rejectsLeadingHyphenDirectiveName() {
-    // Use case: A directive name that starts with a hyphen throws IllegalArgumentException.
-    CSP.empty().directive("-foo", "'self'");
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void validation_rejectsSemicolonInDirectiveName() {
-    // Use case: A semicolon in a directive name would split the header, so it throws IllegalArgumentException.
-    CSP.empty().directive("a;b", "'self'");
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class,
-      expectedExceptionsMessageRegExp = ".*\\[a;b\\].*")
-  public void validation_rejectsSemicolonInValue() {
-    // Use case: A semicolon in a source value would inject a directive, so it throws IllegalArgumentException naming
-    // the value.
-    CSP.empty().directive("script-src", "a;b");
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void validation_rejectsTabInValue() {
-    // Use case: A tab inside a source value throws IllegalArgumentException.
-    CSP.empty().directive("script-src", "a\tb");
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class,
-      expectedExceptionsMessageRegExp = ".*\\[Script-Src\\].*")
-  public void validation_rejectsUppercaseDirectiveName() {
-    // Use case: An uppercase directive name throws IllegalArgumentException naming the value.
-    CSP.empty().directive("Script-Src", "'self'");
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void validation_rejectsWhitespaceInDirectiveName() {
-    // Use case: A space in a directive name throws IllegalArgumentException.
-    CSP.empty().directive("a b", "'self'");
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void validation_rejectsWhitespaceInValue() {
-    // Use case: A space inside a single source value throws IllegalArgumentException.
-    CSP.empty().directive("script-src", "a b");
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void validation_removeDirectiveValidatesValues() {
-    // Use case: removeDirective validates the values to remove, so a value containing a space throws
-    // IllegalArgumentException.
-    CSP.empty().directive("script-src", "'self'").removeDirective("script-src", "a b");
+  @Test(dataProvider = "invalidSourceValues")
+  public void validation_invalidSourceValue_throws(String value, String message) {
+    // Use case: A missing or empty source value, or one with a semicolon or whitespace that would inject a directive or
+    // split the list, throws IllegalArgumentException naming the value.
+    var e = expectThrows(IllegalArgumentException.class, () -> CSP.empty().directive("script-src", value));
+    assertEquals(e.getMessage(), message);
   }
 }

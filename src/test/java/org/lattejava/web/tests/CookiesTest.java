@@ -18,6 +18,37 @@ import static org.testng.Assert.*;
  * @author Brian Pontarelli
  */
 public class CookiesTest extends BaseWebTest {
+  @DataProvider
+  public static Object[][] prefixConflicts() {
+    return new Object[][]{
+        // __Host- requires Secure, no Domain and the root path.
+        {"__Host-session", (UnaryOperator<Cookies.PlainWriteBuilder>) b -> b.secure(false),
+            "Cookie [__Host-session] has a prefix that requires Secure, but secure(false) was set"},
+        {"__Host-session", (UnaryOperator<Cookies.PlainWriteBuilder>) b -> b.domain("example.com"),
+            "Cookie [__Host-session] has the [__Host-] prefix, which forbids a domain, but the domain is [example.com]"},
+        {"__Host-session", (UnaryOperator<Cookies.PlainWriteBuilder>) b -> b.path("/auth"),
+            "Cookie [__Host-session] has the [__Host-] prefix, which requires the path [/], but the path is [/auth]"},
+
+        // __Host-Http- keeps the __Host- rules and adds HttpOnly.
+        {"__Host-Http-session", (UnaryOperator<Cookies.PlainWriteBuilder>) b -> b.domain("example.com"),
+            "Cookie [__Host-Http-session] has the [__Host-] prefix, which forbids a domain, but the domain is [example.com]"},
+        {"__Host-Http-session", (UnaryOperator<Cookies.PlainWriteBuilder>) b -> b.path("/auth"),
+            "Cookie [__Host-Http-session] has the [__Host-] prefix, which requires the path [/], but the path is [/auth]"},
+        {"__Host-Http-session", (UnaryOperator<Cookies.PlainWriteBuilder>) b -> b.httpOnly(false),
+            "Cookie [__Host-Http-session] has a prefix that requires HttpOnly, but httpOnly(false) was set"},
+
+        // __Http- requires Secure and HttpOnly.
+        {"__Http-session", (UnaryOperator<Cookies.PlainWriteBuilder>) b -> b.secure(false),
+            "Cookie [__Http-session] has a prefix that requires Secure, but secure(false) was set"},
+        {"__Http-session", (UnaryOperator<Cookies.PlainWriteBuilder>) b -> b.httpOnly(false),
+            "Cookie [__Http-session] has a prefix that requires HttpOnly, but httpOnly(false) was set"},
+
+        // __Secure- requires Secure.
+        {"__Secure-pref", (UnaryOperator<Cookies.PlainWriteBuilder>) b -> b.secure(false),
+            "Cookie [__Secure-pref] has a prefix that requires Secure, but secure(false) was set"}
+    };
+  }
+
   private static byte[] key(int b) {
     byte[] bytes = new byte[32];
     Arrays.fill(bytes, (byte) b);
@@ -347,25 +378,6 @@ public class CookiesTest extends BaseWebTest {
     assertEquals(cookie.maxAge, Long.valueOf(0));
   }
 
-  @Test(expectedExceptions = IllegalStateException.class)
-  public void hostHttpPrefixRejectsDomain() {
-    // Use case: A __Host-Http- cookie keeps the __Host- rules, so asking for a Domain throws.
-    Cookies.newInstance().write("__Host-Http-session", "v").domain("example.com").to(new HTTPRequest(), new HTTPResponse());
-  }
-
-  @Test(expectedExceptions = IllegalStateException.class)
-  public void hostHttpPrefixRejectsHttpOnlyFalse() {
-    // Use case: A __Host-Http- cookie must be HttpOnly. An explicit httpOnly(false) throws rather than writing a
-    // cookie the browser drops.
-    Cookies.newInstance().write("__Host-Http-session", "v").httpOnly(false).to(new HTTPRequest(), new HTTPResponse());
-  }
-
-  @Test(expectedExceptions = IllegalStateException.class)
-  public void hostHttpPrefixRejectsPath() {
-    // Use case: A __Host-Http- cookie keeps the __Host- rules, so asking for a path other than the root throws.
-    Cookies.newInstance().write("__Host-Http-session", "v").path("/auth").to(new HTTPRequest(), new HTTPResponse());
-  }
-
   @Test
   public void hostHttpPrefixWritesSecureHttpOnlyOverPlainHTTP() throws Exception {
     // Use case: The app sits behind a TLS proxy that sends no X-Forwarded-Proto, so the request looks like plain HTTP.
@@ -421,27 +433,6 @@ public class CookiesTest extends BaseWebTest {
     assertFalse(res.getCookies().getFirst().secure);
   }
 
-  @Test(expectedExceptions = IllegalStateException.class)
-  public void hostPrefixRejectsDomain() {
-    // Use case: A __Host- cookie may not have a Domain. Asking for one throws rather than writing a cookie the browser
-    // drops.
-    Cookies.newInstance().write("__Host-session", "v").domain("example.com").to(new HTTPRequest(), new HTTPResponse());
-  }
-
-  @Test(expectedExceptions = IllegalStateException.class)
-  public void hostPrefixRejectsPath() {
-    // Use case: A __Host- cookie must have Path=/. Asking for another path throws rather than writing a cookie the
-    // browser drops.
-    Cookies.newInstance().write("__Host-session", "v").path("/auth").to(new HTTPRequest(), new HTTPResponse());
-  }
-
-  @Test(expectedExceptions = IllegalStateException.class)
-  public void hostPrefixRejectsSecureFalse() {
-    // Use case: A __Host- cookie must be Secure. An explicit secure(false) throws rather than being silently
-    // overridden.
-    Cookies.newInstance().write("__Host-session", "v").secure(false).to(new HTTPRequest(), new HTTPResponse());
-  }
-
   @Test
   public void hostPrefixWritesSecureOverPlainHTTP() throws Exception {
     // Use case: The app sits behind a TLS proxy that sends no X-Forwarded-Proto, so the request looks like plain HTTP.
@@ -466,20 +457,6 @@ public class CookiesTest extends BaseWebTest {
     var res = new HTTPResponse();
     Cookies.newInstance().write("__HTTP-session", "v").to(new HTTPRequest(), res);
     assertTrue(res.getCookies().getFirst().secure);
-  }
-
-  @Test(expectedExceptions = IllegalStateException.class)
-  public void httpPrefixRejectsHttpOnlyFalse() {
-    // Use case: A __Http- cookie must be HttpOnly. An explicit httpOnly(false) throws rather than writing a cookie the
-    // browser drops.
-    Cookies.newInstance().write("__Http-session", "v").httpOnly(false).to(new HTTPRequest(), new HTTPResponse());
-  }
-
-  @Test(expectedExceptions = IllegalStateException.class)
-  public void httpPrefixRejectsSecureFalse() {
-    // Use case: A __Http- cookie must be Secure. An explicit secure(false) throws rather than being silently
-    // overridden.
-    Cookies.newInstance().write("__Http-session", "v").secure(false).to(new HTTPRequest(), new HTTPResponse());
   }
 
   @Test
@@ -521,6 +498,16 @@ public class CookiesTest extends BaseWebTest {
     }
   }
 
+  @Test(dataProvider = "prefixConflicts")
+  public void prefixRejectsConflictingAttribute(String name, UnaryOperator<Cookies.PlainWriteBuilder> attribute,
+                                                String message) {
+    // Use case: Asking for an attribute that a cookie name prefix forbids throws IllegalStateException naming the
+    // cookie and the conflict, rather than writing a cookie the browser drops.
+    var builder = attribute.apply(Cookies.newInstance().write(name, "v"));
+    var e = expectThrows(IllegalStateException.class, () -> builder.to(new HTTPRequest(), new HTTPResponse()));
+    assertEquals(e.getMessage(), message);
+  }
+
   @Test
   public void readReturnsNullWhenCookieAbsent() throws Exception {
     // Use case: Reading a cookie the request doesn't carry returns null.
@@ -553,13 +540,6 @@ public class CookiesTest extends BaseWebTest {
       HttpResponse<String> response = get("/echo", "prefs=dark");
       assertEquals(response.body(), "dark");
     }
-  }
-
-  @Test(expectedExceptions = IllegalStateException.class)
-  public void securePrefixRejectsSecureFalse() {
-    // Use case: A __Secure- cookie must be Secure. An explicit secure(false) throws rather than being silently
-    // overridden.
-    Cookies.newInstance().write("__Secure-pref", "v").secure(false).to(new HTTPRequest(), new HTTPResponse());
   }
 
   @Test

@@ -14,46 +14,36 @@ import org.lattejava.web.tests.*;
 import static org.testng.Assert.*;
 
 public class OriginChecksTest extends BaseWebTest {
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void constructor_rejectsEmptyList() {
-    // Use case: An empty allowed-origins list throws IllegalArgumentException.
-    new OriginChecks(List.of());
+  @DataProvider
+  public static Object[][] invalidAllowedOrigins() {
+    return new Object[][]{
+        {List.of(), "allowedOrigins must not be empty"},
+        {List.of(URI.create("//example.com")), "allowed origin must have a scheme: [//example.com]"},
+        {List.of(URI.create("https:///path")), "allowed origin must have a host: [https:///path]"},
+        {List.of(URI.create("https://user@example.com")),
+            "allowed origin must not have userinfo: [https://user@example.com]"},
+        {List.of(URI.create("https://example.com?x=1")),
+            "allowed origin must not have a query: [https://example.com?x=1]"},
+        {List.of(URI.create("https://example.com#frag")),
+            "allowed origin must not have a fragment: [https://example.com#frag]"},
+        {List.of(URI.create("https://example.com/admin")),
+            "allowed origin must not have a path: [https://example.com/admin]"}
+    };
   }
 
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void constructor_rejectsURIWithFragment() {
-    // Use case: An allowed origin with a fragment throws IllegalArgumentException.
-    new OriginChecks(List.of(URI.create("https://example.com#frag")));
+  @Test(dataProvider = "invalidAllowedOrigins")
+  public void constructor_invalidAllowedOrigins_throws(List<URI> allowedOrigins, String message) {
+    // Use case: An empty allowed-origins list, or an allowed origin that isn't origin-only, throws
+    // IllegalArgumentException naming the problem and the URI.
+    var e = expectThrows(IllegalArgumentException.class, () -> new OriginChecks(allowedOrigins));
+    assertEquals(e.getMessage(), message);
   }
 
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void constructor_rejectsURIWithPath() {
-    // Use case: An allowed origin with a path throws IllegalArgumentException.
-    new OriginChecks(List.of(URI.create("https://example.com/admin")));
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void constructor_rejectsURIWithQuery() {
-    // Use case: An allowed origin with a query string throws IllegalArgumentException.
-    new OriginChecks(List.of(URI.create("https://example.com?x=1")));
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void constructor_rejectsURIWithUserInfo() {
-    // Use case: An allowed origin with user info throws IllegalArgumentException.
-    new OriginChecks(List.of(URI.create("https://user@example.com")));
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void constructor_rejectsURIWithoutHost() {
-    // Use case: An allowed origin without a host throws IllegalArgumentException.
-    new OriginChecks(List.of(URI.create("https:///path")));
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void constructor_rejectsURIWithoutScheme() {
-    // Use case: An allowed origin without a scheme throws IllegalArgumentException.
-    new OriginChecks(List.of(URI.create("//example.com")));
+  @Test
+  public void constructor_nullAllowedOrigin_throws() {
+    // Use case: A null entry in the allowed-origins list throws NullPointerException.
+    var e = expectThrows(NullPointerException.class, () -> new OriginChecks(Collections.singletonList(null)));
+    assertEquals(e.getMessage(), "allowed origin must not be null");
   }
 
   @Test

@@ -23,6 +23,76 @@ public class OIDCConfigTest {
   }
 
   @DataProvider
+  public static Object[][] invalidConfigs() {
+    String clientId = "clientId must not be null or blank";
+    String clientSecret = "clientSecret must not be null or blank for confidential clients — set publicClient(true) " +
+        "for public clients (CLI, native, desktop, SPA)";
+    String endpoints = "Either [issuer] must be set or all four endpoints (authorize, token, userinfo, jwks) must be " +
+        "set";
+    String insecure = "] must use https (http:// is permitted only for localhost/127.0.0.1/::1): [";
+    String scopes = "scopes must contain [openid]";
+    return new Object[][]{
+        // Client credentials.
+        invalid(IllegalArgumentException.class, clientId, OIDCConfig::builder),
+        invalid(IllegalArgumentException.class, clientId,
+            () -> OIDCConfig.builder().issuer("https://x").clientSecret("s")),
+        invalid(IllegalArgumentException.class, clientId,
+            () -> OIDCConfig.builder().issuer("https://x").clientId(" ").clientSecret("s")),
+        invalid(IllegalArgumentException.class, clientSecret,
+            () -> OIDCConfig.builder().issuer("https://x").clientId("c")),
+        invalid(IllegalArgumentException.class, clientSecret,
+            () -> OIDCConfig.builder().issuer("https://x").clientId("c").clientSecret(" ")),
+        invalid(IllegalArgumentException.class,
+            "publicClient=true requires validateAccessToken=true — RFC 7662 introspection requires client " +
+                "authentication and is incompatible with public clients",
+            () -> endpoints().introspectionEndpoint(URI.create("https://idp/introspect"))
+                             .clientSecret(null)
+                             .publicClient(true)
+                             .validateAccessToken(false)),
+
+        // Issuer or explicit endpoints.
+        invalid(IllegalArgumentException.class, endpoints, () -> OIDCConfig.builder().clientId("c").clientSecret("s")),
+        invalid(IllegalArgumentException.class, endpoints,
+            () -> OIDCConfig.builder()
+                            .authorizeEndpoint(URI.create("https://idp/authorize"))
+                            .tokenEndpoint(URI.create("https://idp/token"))
+                            .clientId("c").clientSecret("s")),
+
+        // Scopes and role extractor.
+        invalid(IllegalArgumentException.class, scopes, () -> endpoints().scopes(List.of("profile", "email"))),
+        invalid(IllegalArgumentException.class, scopes, () -> endpoints().scopes(null)),
+        invalid(IllegalArgumentException.class, "roleExtractor must not be null",
+            () -> endpoints().roleExtractor(null)),
+        invalid(NullPointerException.class, "validator must not be null", () -> endpoints().accessTokenValidator(null)),
+
+        // Insecure URIs, one per field (the token endpoint has its own tests).
+        invalid(IllegalArgumentException.class, "[authorizeEndpoint" + insecure + "http://idp.example.com/authorize]",
+            () -> endpoints().authorizeEndpoint(URI.create("http://idp.example.com/authorize"))),
+        invalid(IllegalArgumentException.class,
+            "[introspectionEndpoint" + insecure + "http://idp.example.com/introspect]",
+            () -> endpoints().introspectionEndpoint(URI.create("http://idp.example.com/introspect"))),
+        invalid(IllegalArgumentException.class, "[issuer" + insecure + "http://idp.example.com]",
+            () -> OIDCConfig.builder().issuer("http://idp.example.com").clientId("c").clientSecret("s")),
+        invalid(IllegalArgumentException.class, "[jwksEndpoint" + insecure + "http://idp.example.com/jwks]",
+            () -> endpoints().jwksEndpoint(URI.create("http://idp.example.com/jwks"))),
+        invalid(IllegalArgumentException.class, "[logoutEndpoint" + insecure + "http://idp.example.com/logout]",
+            () -> OIDCConfig.builder()
+                            .issuer("https://idp").clientId("c").clientSecret("s")
+                            .logoutEndpoint(URI.create("http://idp.example.com/logout"))),
+        invalid(IllegalArgumentException.class, "[userinfoEndpoint" + insecure + "http://idp.example.com/userinfo]",
+            () -> endpoints().userinfoEndpoint(URI.create("http://idp.example.com/userinfo"))),
+
+        // Discovery and introspection.
+        invalid(IllegalStateException.class,
+            "Failed to fetch OIDC discovery document for issuer [http://localhost:1/x]",
+            () -> OIDCConfig.builder().issuer("http://localhost:1/x").clientId("c").clientSecret("s")),
+        invalid(IllegalStateException.class,
+            "validateAccessToken=false requires introspectionEndpoint — set explicitly or provide issuer for discovery",
+            () -> endpoints().validateAccessToken(false))
+    };
+  }
+
+  @DataProvider
   public static Object[][] rejectedEndpoints() {
     return new Object[][]{
         {"http://idp.example.com/token"},
@@ -33,13 +103,25 @@ public class OIDCConfigTest {
   }
 
   private static OIDCConfig buildWithTokenEndpoint(String tokenEndpoint) {
+    return endpoints().tokenEndpoint(URI.create(tokenEndpoint))
+                      .build();
+  }
+
+  /**
+   * A confidential-client builder with all four required endpoints set explicitly, so it builds without discovery.
+   */
+  private static OIDCConfig.Builder endpoints() {
     return OIDCConfig.builder()
                      .authorizeEndpoint(URI.create("https://idp/authorize"))
-                     .tokenEndpoint(URI.create(tokenEndpoint))
+                     .tokenEndpoint(URI.create("https://idp/token"))
                      .userinfoEndpoint(URI.create("https://idp/userinfo"))
                      .jwksEndpoint(URI.create("https://idp/jwks"))
-                     .clientId("c").clientSecret("s")
-                     .build();
+                     .clientId("c").clientSecret("s");
+  }
+
+  private static Object[] invalid(Class<? extends RuntimeException> type, String message,
+                                  Supplier<OIDCConfig.Builder> builder) {
+    return new Object[]{type, message, builder};
   }
 
   @Test(dataProvider = "acceptedEndpoints")
@@ -54,6 +136,15 @@ public class OIDCConfigTest {
     // the URI.
     var e = expectThrows(IllegalArgumentException.class, () -> buildWithTokenEndpoint(tokenEndpoint));
     assertEquals(e.getMessage(), "[tokenEndpoint] must use https (http:// is permitted only for localhost/127.0.0.1/::1): [" + tokenEndpoint + "]");
+  }
+
+  @Test(dataProvider = "invalidConfigs")
+  public void builder_invalidConfig_throws(Class<? extends RuntimeException> type, String message,
+                                           Supplier<OIDCConfig.Builder> builder) {
+    // Use case: A builder with a missing, blank, insecure or unresolvable setting fails to build with an exception
+    // that names the setting.
+    var e = expectThrows(type, () -> builder.get().build());
+    assertEquals(e.getMessage(), message);
   }
 
   @Test
@@ -101,18 +192,6 @@ public class OIDCConfigTest {
     assertEquals(config.issuer(), "http://localhost:9012/10000000-0000-0000-0000-000000000001");
   }
 
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void builder_missingClientId_throws() {
-    // Use case: Building without a client id throws IllegalArgumentException.
-    OIDCConfig.builder().issuer("https://x").clientSecret("s").build();
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void builder_missingClientSecret_throws() {
-    // Use case: Building a confidential client without a client secret throws IllegalArgumentException.
-    OIDCConfig.builder().issuer("https://x").clientId("c").build();
-  }
-
   @Test
   public void builder_publicClient_omitsSecret() {
     // Use case: A public client builds without a client secret.
@@ -128,22 +207,6 @@ public class OIDCConfigTest {
     assertNull(config.clientSecret());
   }
 
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void builder_publicClient_withIntrospection_throws() {
-    // Use case: A public client configured for introspection throws IllegalArgumentException because introspection
-    // needs client authentication.
-    OIDCConfig.builder()
-              .authorizeEndpoint(URI.create("https://idp/authorize"))
-              .tokenEndpoint(URI.create("https://idp/token"))
-              .userinfoEndpoint(URI.create("https://idp/userinfo"))
-              .jwksEndpoint(URI.create("https://idp/jwks"))
-              .introspectionEndpoint(URI.create("https://idp/introspect"))
-              .clientId("public-cli")
-              .publicClient(true)
-              .validateAccessToken(false)
-              .build();
-  }
-
   @Test
   public void builder_defaults_confidentialClient() {
     // Use case: A config that doesn't opt into a public client is a confidential client.
@@ -152,68 +215,5 @@ public class OIDCConfigTest {
                            .clientId("c").clientSecret("s")
                            .build();
     assertFalse(config.publicClient());
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void builder_neitherIssuerNorAllEndpoints_throws() {
-    // Use case: Building with neither an issuer nor explicit endpoints throws IllegalArgumentException.
-    OIDCConfig.builder().clientId("c").clientSecret("s").build();
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void builder_nonHTTPSIssuer_throws() {
-    // Use case: An http issuer on a non-localhost host throws IllegalArgumentException.
-    OIDCConfig.builder().issuer("http://idp.example.com").clientId("c").clientSecret("s").build();
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void builder_nonHTTPSLogoutEndpoint_throws() {
-    // Use case: An http logout endpoint on a non-localhost host throws IllegalArgumentException even when the issuer is
-    // HTTPS.
-    OIDCConfig.builder()
-              .issuer("https://idp").clientId("c").clientSecret("s")
-              .logoutEndpoint(URI.create("http://idp.example.com/logout"))
-              .build();
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void builder_partialEndpointsNoIssuer_throws() {
-    // Use case: Setting only some endpoints with no issuer to discover the rest throws IllegalArgumentException.
-    OIDCConfig.builder()
-              .authorizeEndpoint(URI.create("https://idp/authorize"))
-              .tokenEndpoint(URI.create("https://idp/token"))
-              .clientId("c").clientSecret("s")
-              .build();
-  }
-
-  @Test(expectedExceptions = IllegalArgumentException.class)
-  public void builder_scopesMissingOpenid_throws() {
-    // Use case: A scopes list without the openid scope throws IllegalArgumentException.
-    OIDCConfig.builder()
-              .issuer("https://idp").clientId("c").clientSecret("s")
-              .scopes(List.of("profile", "email"))
-              .build();
-  }
-
-  @Test
-  public void requiredFields() {
-    // Use case: Building with no fields, or with client credentials but no issuer or endpoints, throws
-    // IllegalArgumentException.
-    assertThrows(IllegalArgumentException.class, () -> OIDCConfig.builder().build());
-    assertThrows(IllegalArgumentException.class,
-        () -> OIDCConfig.builder().clientId("c").clientSecret("s").build()); // no issuer/endpoints
-  }
-
-  @Test
-  public void validateAccessTokenFalseRequiresIntrospection() {
-    // Use case: Turning off access token validation without an introspection endpoint throws IllegalStateException.
-    assertThrows(IllegalStateException.class, () -> OIDCConfig.builder()
-                                                              .authorizeEndpoint(URI.create("https://idp/auth"))
-                                                              .tokenEndpoint(URI.create("https://idp/token"))
-                                                              .userinfoEndpoint(URI.create("https://idp/userinfo"))
-                                                              .jwksEndpoint(URI.create("https://idp/jwks"))
-                                                              .clientId("c").clientSecret("s")
-                                                              .validateAccessToken(false)
-                                                              .build());
   }
 }

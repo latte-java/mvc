@@ -25,15 +25,6 @@ public class JSONBodyAsserterFileTest {
   private static final Path SCRATCH_DIR = Path.of("build/test-scratch/json-body-asserter");
 
   @DataProvider
-  public static Object[][] unusableEmbeddedTokens() {
-    return new Object[][]{
-        {"id-${id", "Unterminated token [${id] in the expected JSON file [{{path}}]"},
-        {"id-${a-b}", "Malformed token [${a-b}] in the expected JSON file [{{path}}]"},
-        {"id-${nope}", "Unknown token [${nope}] in the expected JSON file [{{path}}]"},
-    };
-  }
-
-  @DataProvider
   public static Object[][] updateModeStructuralChanges() {
     return new Object[][]{
         // A key only in the body is added and a key only in the file is dropped.
@@ -122,6 +113,39 @@ public class JSONBodyAsserterFileTest {
     return copy;
   }
 
+  @DataProvider
+  public static Object[][] malformedFiles() {
+    return new Object[][]{
+        // Range placeholders.
+        {"malformed/missing-brackets.json",
+            "Malformed range in token [${anyNumber:0:100}] in the expected JSON file [{{file}}]"},
+        {"malformed/empty-bounds.json",
+            "Malformed range in token [${anyNumber:[:]}] in the expected JSON file [{{file}}]: at least one bound is required"},
+        {"malformed/min-exceeds-max.json",
+            "Invalid range in token [${anyNumber:[100:0]}] in the expected JSON file [{{file}}]: the minimum exceeds the maximum"},
+        {"malformed/negative-string-bound.json",
+            "Invalid range bound [-1] in token [${anyString:[-1:5]}] in the expected JSON file [{{file}}]"},
+        {"malformed/instant-colon-separator.json",
+            "Malformed range in token [${anyInstant:[2026-01-01T00:00:00Z:2026-12-31T00:00:00Z]}] in the expected JSON file [{{file}}]"},
+        {"malformed/instant-invalid-bound.json",
+            "Invalid range bound [not-an-instant] in token [${anyInstant:[not-an-instant/2026-12-31T00:00:00Z]}] in the expected JSON file [{{file}}]"},
+        {"malformed/boolean-with-range.json",
+            "Malformed token [${anyBoolean:[0:1]}] in the expected JSON file [{{file}}]"},
+        {"malformed/invalid-regex.json",
+            "Invalid regular expression in token [${regex:(}] in the expected JSON file [{{file}}]: Unclosed group near index 1\n("},
+        // Tokens embedded in a longer string.
+        {"malformed/embedded-parameterized.json",
+            "Placeholder token [${anyNumber}] must be the entire string node in the expected JSON file [{{file}}]"},
+        {"malformed/embedded-malformed-token.json", "Malformed token [${a-b}] in the expected JSON file [{{file}}]"},
+        {"embedded-substitution.json", "Unknown token [${port}] in the expected JSON file [{{file}}]"},
+        {"malformed/unterminated-token.json", "Unterminated token [${port] in the expected JSON file [{{file}}]"},
+        // Files that can't be read or parsed.
+        {"malformed", "Could not read the expected JSON file [{{file}}]: Is a directory"},
+        {"malformed/invalid-json.json",
+            "Could not parse [{{file}}] as JSON: Unexpected character [}] at path [$.v.name] position [15]"}
+    };
+  }
+
   @Test
   public void equalToFile_anyBooleanPlaceholder() {
     // Use case: An ${anyBoolean} placeholder matches either JSON boolean and rejects a string.
@@ -138,7 +162,15 @@ public class JSONBodyAsserterFileTest {
     var asserter = asserterFor("""
         { "flag": "true" }
         """);
-    expectThrows(AssertionError.class, () -> asserter.equalToFile(file));
+    expectMismatch(asserter, file,
+        """
+        {
+          "flag": "${anyBoolean}"
+        }""",
+        """
+        {
+          "flag": "true"
+        }""");
   }
 
   @Test
@@ -155,7 +187,15 @@ public class JSONBodyAsserterFileTest {
     var asserter = asserterFor("""
         { "created": "2026-08-14 12:34:56" }
         """);
-    expectThrows(AssertionError.class, () -> asserter.equalToFile(file));
+    expectMismatch(asserter, file,
+        """
+        {
+          "created": "${anyInstant}"
+        }""",
+        """
+        {
+          "created": "2026-08-14 12:34:56"
+        }""");
   }
 
   @Test
@@ -180,12 +220,28 @@ public class JSONBodyAsserterFileTest {
     var before = asserterFor("""
         { "created": "2025-12-31T23:59:59Z" }
         """);
-    expectThrows(AssertionError.class, () -> before.equalToFile(file));
+    expectMismatch(before, file,
+        """
+        {
+          "created": "${anyInstant:[2026-01-01T00:00:00Z/2026-12-31T23:59:59Z]}"
+        }""",
+        """
+        {
+          "created": "2025-12-31T23:59:59Z"
+        }""");
 
     var after = asserterFor("""
         { "created": "2027-01-01T00:00:00Z" }
         """);
-    expectThrows(AssertionError.class, () -> after.equalToFile(file));
+    expectMismatch(after, file,
+        """
+        {
+          "created": "${anyInstant:[2026-01-01T00:00:00Z/2026-12-31T23:59:59Z]}"
+        }""",
+        """
+        {
+          "created": "2027-01-01T00:00:00Z"
+        }""");
 
     // An open start accepts any instant up to the end bound.
     Path openStart = fixture("any-instant-open-start.json");
@@ -196,7 +252,15 @@ public class JSONBodyAsserterFileTest {
     var late = asserterFor("""
         { "created": "2030-01-01T00:00:00Z" }
         """);
-    expectThrows(AssertionError.class, () -> late.equalToFile(openStart));
+    expectMismatch(late, openStart,
+        """
+        {
+          "created": "${anyInstant:[/2026-12-31T23:59:59Z]}"
+        }""",
+        """
+        {
+          "created": "2030-01-01T00:00:00Z"
+        }""");
   }
 
   @Test
@@ -215,7 +279,15 @@ public class JSONBodyAsserterFileTest {
     var asserter = asserterFor("""
         { "count": "42" }
         """);
-    expectThrows(AssertionError.class, () -> asserter.equalToFile(file));
+    expectMismatch(asserter, file,
+        """
+        {
+          "count": "${anyNumber}"
+        }""",
+        """
+        {
+          "count": "42"
+        }""");
   }
 
   @Test
@@ -243,18 +315,42 @@ public class JSONBodyAsserterFileTest {
     var low = asserterFor("""
         { "count": -10.5 }
         """);
-    expectThrows(AssertionError.class, () -> low.equalToFile(file));
+    expectMismatch(low, file,
+        """
+        {
+          "count": "${anyNumber:[-10:100]}"
+        }""",
+        """
+        {
+          "count": -10.5
+        }""");
 
     var high = asserterFor("""
         { "count": 101 }
         """);
-    expectThrows(AssertionError.class, () -> high.equalToFile(file));
+    expectMismatch(high, file,
+        """
+        {
+          "count": "${anyNumber:[-10:100]}"
+        }""",
+        """
+        {
+          "count": 101
+        }""");
 
     // A string is not a number, even if its text form is in range.
     var string = asserterFor("""
         { "count": "42" }
         """);
-    expectThrows(AssertionError.class, () -> string.equalToFile(file));
+    expectMismatch(string, file,
+        """
+        {
+          "count": "${anyNumber:[-10:100]}"
+        }""",
+        """
+        {
+          "count": "42"
+        }""");
 
     // An open end accepts any number at or above the start bound.
     Path openEnd = fixture("any-number-open-end.json");
@@ -265,7 +361,15 @@ public class JSONBodyAsserterFileTest {
     var negative = asserterFor("""
         { "count": -1 }
         """);
-    expectThrows(AssertionError.class, () -> negative.equalToFile(openEnd));
+    expectMismatch(negative, openEnd,
+        """
+        {
+          "count": "${anyNumber:[0:]}"
+        }""",
+        """
+        {
+          "count": -1
+        }""");
   }
 
   @Test
@@ -281,7 +385,15 @@ public class JSONBodyAsserterFileTest {
     var asserter = asserterFor("""
         { "name": 42 }
         """);
-    expectThrows(AssertionError.class, () -> asserter.equalToFile(file));
+    expectMismatch(asserter, file,
+        """
+        {
+          "name": "${anyString}"
+        }""",
+        """
+        {
+          "name": 42
+        }""");
   }
 
   @Test
@@ -304,18 +416,42 @@ public class JSONBodyAsserterFileTest {
     var tooShort = asserterFor("""
         { "name": "a" }
         """);
-    expectThrows(AssertionError.class, () -> tooShort.equalToFile(file));
+    expectMismatch(tooShort, file,
+        """
+        {
+          "name": "${anyString:[2:5]}"
+        }""",
+        """
+        {
+          "name": "a"
+        }""");
 
     var tooLong = asserterFor("""
         { "name": "abcdef" }
         """);
-    expectThrows(AssertionError.class, () -> tooLong.equalToFile(file));
+    expectMismatch(tooLong, file,
+        """
+        {
+          "name": "${anyString:[2:5]}"
+        }""",
+        """
+        {
+          "name": "abcdef"
+        }""");
 
     // A number is not a string, even if its text form's length is in range.
     var number = asserterFor("""
         { "name": 123 }
         """);
-    expectThrows(AssertionError.class, () -> number.equalToFile(file));
+    expectMismatch(number, file,
+        """
+        {
+          "name": "${anyString:[2:5]}"
+        }""",
+        """
+        {
+          "name": 123
+        }""");
 
     // An open start accepts any string up to the end bound, including empty.
     Path openStart = fixture("any-string-open-start.json");
@@ -326,7 +462,15 @@ public class JSONBodyAsserterFileTest {
     var overflow = asserterFor("""
         { "name": "abcd" }
         """);
-    expectThrows(AssertionError.class, () -> overflow.equalToFile(openStart));
+    expectMismatch(overflow, openStart,
+        """
+        {
+          "name": "${anyString:[:3]}"
+        }""",
+        """
+        {
+          "name": "abcd"
+        }""");
   }
 
   @Test
@@ -341,7 +485,15 @@ public class JSONBodyAsserterFileTest {
     var asserter = asserterFor("""
         { "id": "not-a-uuid" }
         """);
-    expectThrows(AssertionError.class, () -> asserter.equalToFile(file));
+    expectMismatch(asserter, file,
+        """
+        {
+          "id": "${anyUUID}"
+        }""",
+        """
+        {
+          "id": "not-a-uuid"
+        }""");
   }
 
   @Test
@@ -353,7 +505,23 @@ public class JSONBodyAsserterFileTest {
     var asserter = asserterFor("""
         { "tags": ["c", "b", "a"] }
         """).unorderedArrays(true);
-    expectThrows(AssertionError.class, () -> asserter.equalToFile(file));
+    expectMismatch(asserter, file,
+        """
+        {
+          "tags": [
+            "a",
+            "b",
+            "c"
+          ]
+        }""",
+        """
+        {
+          "tags": [
+            "c",
+            "b",
+            "a"
+          ]
+        }""");
 
     // The same asserter with the elements in file order matches.
     asserter.body("""
@@ -372,7 +540,9 @@ public class JSONBodyAsserterFileTest {
         """);
 
     // The first call fails and generates the file.
-    expectThrows(AssertionError.class, () -> asserter.equalToFile(file));
+    var error = expectThrows(AssertionError.class, () -> asserter.equalToFile(file));
+    assertEquals(error.getMessage(), "The expected JSON file [" + file + "] did not exist, so it was generated from " +
+        "the actual response. Review the file and commit it.");
 
     // The literal ${ in the actual response must be escaped in the generated file so it is not read as a token.
     String content = Files.readString(file);
@@ -390,7 +560,9 @@ public class JSONBodyAsserterFileTest {
         """);
 
     // The call fails without generating the file because this is a CI run.
-    expectThrows(AssertionError.class, () -> asserter.equalToFile(file));
+    var error = expectThrows(AssertionError.class, () -> asserter.equalToFile(file));
+    assertEquals(error.getMessage(), "The expected JSON file [" + file + "] does not exist and expected files are " +
+        "never generated in CI. Generate the file locally, review it, and commit it.");
     assertTrue(Files.notExists(file), "On CI a missing expected file must never be generated");
   }
 
@@ -404,9 +576,9 @@ public class JSONBodyAsserterFileTest {
         """);
 
     // The first call fails, names the file, and generates it along with its directory.
-    AssertionError error = expectThrows(AssertionError.class, () -> asserter.equalToFile(file));
-    assertTrue(error.getMessage().contains(file.toString()),
-        "Bootstrap message [" + error.getMessage() + "] should contain the file path [" + file + "]");
+    var error = expectThrows(AssertionError.class, () -> asserter.equalToFile(file));
+    assertEquals(error.getMessage(), "The expected JSON file [" + file + "] did not exist, so it was generated from " +
+        "the actual response. Review the file and commit it.");
     assertTrue(Files.exists(file), "Bootstrap should have generated the expected file");
 
     // The generated file is pretty-printed and ends with a newline.
@@ -456,7 +628,16 @@ public class JSONBodyAsserterFileTest {
     var asserter = asserterFor("""
         { "name": "Jane", "extra": 1 }
         """);
-    expectThrows(AssertionError.class, () -> asserter.equalToFile(fixture("name.json")));
+    expectMismatch(asserter, fixture("name.json"),
+        """
+        {
+          "name": "Jane"
+        }""",
+        """
+        {
+          "name": "Jane",
+          "extra": 1
+        }""");
   }
 
   @Test
@@ -466,43 +647,24 @@ public class JSONBodyAsserterFileTest {
     var asserter = asserterFor("""
         { "name": "Bob" }
         """);
-    expectAssertionError(() -> asserter.equalToFile(file), file.toString());
+    expectMismatch(asserter, file,
+        """
+        {
+          "name": "Jane"
+        }""",
+        """
+        {
+          "name": "Bob"
+        }""");
   }
 
-  @Test
-  public void equalToFile_malformedRanges() {
-    // Use case: Each kind of malformed placeholder fails with a message that describes the problem.
-    // Missing brackets.
-    expectAssertionError(() -> asserterFor("{}").equalToFile(fixture("malformed/missing-brackets.json")),
-        "Malformed range");
-
-    // Both bounds empty.
-    expectAssertionError(() -> asserterFor("{}").equalToFile(fixture("malformed/empty-bounds.json")),
-        "at least one bound");
-
-    // Minimum greater than maximum.
-    expectAssertionError(() -> asserterFor("{}").equalToFile(fixture("malformed/min-exceeds-max.json")),
-        "minimum exceeds the maximum");
-
-    // String length bounds must be non-negative integers.
-    expectAssertionError(() -> asserterFor("{}").equalToFile(fixture("malformed/negative-string-bound.json")),
-        "Invalid range bound");
-
-    // Instant ranges must use the ISO 8601 slash separator.
-    expectAssertionError(() -> asserterFor("{}").equalToFile(fixture("malformed/instant-colon-separator.json")),
-        "Malformed range");
-
-    // Instant bounds must be parseable by Instant.parse.
-    expectAssertionError(() -> asserterFor("{}").equalToFile(fixture("malformed/instant-invalid-bound.json")),
-        "Invalid range bound");
-
-    // anyBoolean and anyUUID take no arguments.
-    expectAssertionError(() -> asserterFor("{}").equalToFile(fixture("malformed/boolean-with-range.json")),
-        "Malformed token");
-
-    // Parameterized placeholders must be the entire string node.
-    expectAssertionError(() -> asserterFor("{}").equalToFile(fixture("malformed/embedded-parameterized.json")),
-        "must be the entire string node");
+  @Test(dataProvider = "malformedFiles")
+  public void equalToFile_malformedFile(String name, String message) {
+    // Use case: Each kind of malformed expected file fails with a message that describes the problem and names the
+    // file.
+    Path file = fixture(name);
+    var error = expectThrows(AssertionError.class, () -> asserterFor("{}").equalToFile(file));
+    assertEquals(error.getMessage(), message.replace("{{file}}", file.toString()));
   }
 
   @Test
@@ -511,7 +673,16 @@ public class JSONBodyAsserterFileTest {
     var asserter = asserterFor("""
         { "name": "Jane" }
         """);
-    expectThrows(AssertionError.class, () -> asserter.equalToFile(fixture("name-and-email.json")));
+    expectMismatch(asserter, fixture("name-and-email.json"),
+        """
+        {
+          "name": "Jane",
+          "email": "jane@example.com"
+        }""",
+        """
+        {
+          "name": "Jane"
+        }""");
   }
 
   @Test
@@ -520,7 +691,8 @@ public class JSONBodyAsserterFileTest {
     var asserter = asserterFor("""
         { "name": "Jane" }
         """);
-    expectThrows(IllegalArgumentException.class, () -> asserter.equalToFile(fixture("name.json"), 42, "value"));
+    var e = expectThrows(IllegalArgumentException.class, () -> asserter.equalToFile(fixture("name.json"), 42, "value"));
+    assertEquals(e.getMessage(), "Substitution name at index [0] must be a String but was [42]");
   }
 
   @Test
@@ -537,7 +709,8 @@ public class JSONBodyAsserterFileTest {
     var asserter = asserterFor("""
         { "name": "Jane" }
         """);
-    expectThrows(IllegalArgumentException.class, () -> asserter.equalToFile(fixture("name.json"), "lonely"));
+    var e = expectThrows(IllegalArgumentException.class, () -> asserter.equalToFile(fixture("name.json"), "lonely"));
+    assertEquals(e.getMessage(), "substitutions must be name/value pairs but [1] arguments were provided");
   }
 
   @Test
@@ -546,14 +719,28 @@ public class JSONBodyAsserterFileTest {
     var asserter = asserterFor("""
         { "id": null }
         """);
-    expectThrows(AssertionError.class, () -> asserter.equalToFile(fixture("any-string-id.json")));
+    expectMismatch(asserter, fixture("any-string-id.json"),
+        """
+        {
+          "id": "${anyString}"
+        }""",
+        """
+        {
+          "id": null
+        }""");
   }
 
   @Test
   public void equalToFile_placeholderFailsForMissingKey() {
     // Use case: A placeholder doesn't match an absent key.
     var asserter = asserterFor("{}");
-    expectThrows(AssertionError.class, () -> asserter.equalToFile(fixture("any-string-id.json")));
+    expectMismatch(asserter, fixture("any-string-id.json"),
+        """
+        {
+          "id": "${anyString}"
+        }""",
+        """
+        {}""");
   }
 
   @Test
@@ -570,13 +757,29 @@ public class JSONBodyAsserterFileTest {
     var wrong = asserterFor("""
         { "code": "ab-123" }
         """);
-    expectThrows(AssertionError.class, () -> wrong.equalToFile(file));
+    expectMismatch(wrong, file,
+        """
+        {
+          "code": "${regex:[a-z]{3}-\\\\d{3}}"
+        }""",
+        """
+        {
+          "code": "ab-123"
+        }""");
 
     // A value that matches only as a prefix fails.
     var partial = asserterFor("""
         { "code": "abc-1234" }
         """);
-    expectThrows(AssertionError.class, () -> partial.equalToFile(file));
+    expectMismatch(partial, file,
+        """
+        {
+          "code": "${regex:[a-z]{3}-\\\\d{3}}"
+        }""",
+        """
+        {
+          "code": "abc-1234"
+        }""");
   }
 
   @Test
@@ -600,7 +803,15 @@ public class JSONBodyAsserterFileTest {
     var asserter = asserterFor("""
         { "n": "1" }
         """);
-    expectThrows(AssertionError.class, () -> asserter.equalToFile(fixture("type-mismatch.json")));
+    expectMismatch(asserter, fixture("type-mismatch.json"),
+        """
+        {
+          "n": 1
+        }""",
+        """
+        {
+          "n": "1"
+        }""");
   }
 
   @Test
@@ -610,21 +821,9 @@ public class JSONBodyAsserterFileTest {
     var asserter = asserterFor("""
         { "id": "abc" }
         """);
-    expectAssertionError(() -> asserter.equalToFile(fixture("unknown-token.json")), "anyGuid");
-  }
-
-  @Test(dataProvider = "unusableEmbeddedTokens")
-  public void equalToFile_unusableEmbeddedTokenFails(String value, String message) throws IOException {
-    // Use case: A token inside a longer string that's unterminated, malformed or not a supplied substitution fails
-    // loading with a message that names the token and the file.
-    Path file = SCRATCH_DIR.resolve("embedded.json");
-    Files.writeString(file, """
-        {"id": "{{value}}"}""".replace("{{value}}", value));
-    var asserter = asserterFor("""
-        {"id": "id-1"}""");
-
-    var e = expectThrows(AssertionError.class, () -> asserter.equalToFile(file));
-    assertEquals(e.getMessage(), message.replace("{{path}}", file.toString()));
+    Path file = fixture("unknown-token.json");
+    var error = expectThrows(AssertionError.class, () -> asserter.equalToFile(file));
+    assertEquals(error.getMessage(), "Unknown token [${anyGuid}] in the expected JSON file [" + file + "]");
   }
 
   @Test
@@ -633,7 +832,10 @@ public class JSONBodyAsserterFileTest {
     var asserter = asserterFor("""
         { "name": "Jane" }
         """);
-    expectAssertionError(() -> asserter.equalToFile(fixture("name.json"), "orphan", 1), "orphan");
+    Path file = fixture("name.json");
+    var error = expectThrows(AssertionError.class, () -> asserter.equalToFile(file, "orphan", 1));
+    assertEquals(error.getMessage(), "Unused substitutions [orphan] were never referenced in the expected JSON file [" +
+        file + "]");
   }
 
   @Test
@@ -647,7 +849,8 @@ public class JSONBodyAsserterFileTest {
 
     System.setProperty("latte.web.json.update", "true");
     try {
-      expectThrows(AssertionError.class, () -> asserter.equalToFile(file));
+      var error = expectThrows(AssertionError.class, () -> asserter.equalToFile(file));
+      assertEquals(error.getMessage(), "The system property [latte.web.json.update] must not be set in CI");
     } finally {
       System.clearProperty("latte.web.json.update");
     }
@@ -735,13 +938,14 @@ public class JSONBodyAsserterFileTest {
     return asserter;
   }
 
-  private void expectAssertionError(ThrowingRunnable runnable, String expectedMessageFragment) {
-    AssertionError error = expectThrows(AssertionError.class, runnable);
-    assertNotNull(error.getMessage(), "AssertionError message must not be null");
-    assertTrue(
-        error.getMessage().contains(expectedMessageFragment),
-        "AssertionError message [" + error.getMessage() + "] does not contain expected fragment [" + expectedMessageFragment + "]"
-    );
+  /**
+   * Asserts that the asserter fails against the file with the full mismatch message, given the pretty-printed expected
+   * and actual JSON.
+   */
+  private void expectMismatch(JSONBodyAsserter asserter, Path file, String expected, String actual) {
+    var error = expectThrows(AssertionError.class, () -> asserter.equalToFile(file));
+    assertEquals(error.getMessage(), "JSON body does not match the expected file [" + file + "] - expected [" +
+        expected + "] but found [" + actual + "]");
   }
 
   private static class CIAsserter extends JSONBodyAsserter {
