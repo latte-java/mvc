@@ -14,6 +14,19 @@ import org.lattejava.web.tests.*;
 import static org.testng.Assert.*;
 
 public class SecurityHeadersTest extends BaseWebTest {
+  private static final Map<String, String> LOCALHOST_DEFAULTS = Map.of(
+      "Content-Security-Policy", "default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
+      "Cross-Origin-Embedder-Policy", "require-corp",
+      "Cross-Origin-Opener-Policy", "same-origin",
+      "Cross-Origin-Resource-Policy", "same-origin",
+      "Permissions-Policy", "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()",
+      "Referrer-Policy", "no-referrer",
+      "Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload",
+      "X-Content-Type-Options", "nosniff",
+      "X-Frame-Options", "DENY",
+      "X-XSS-Protection", "0"
+  );
+
   private static void assertHeader(HttpResponse<?> response, String name, String expected) {
     assertEquals(response.headers().firstValue(name).orElse(null), expected, "Header [" + name + "] mismatch");
   }
@@ -259,6 +272,75 @@ public class SecurityHeadersTest extends BaseWebTest {
 
       HttpResponse<String> response = send("GET", "/x");
       assertHeader(response, "X-Frame-Options", "DENY");
+    }
+  }
+
+  @DataProvider
+  public static Object[][] headerSetters() {
+    return new Object[][]{
+        {"Cross-Origin-Embedder-Policy", (BiFunction<SecurityHeaders, String, SecurityHeaders>) SecurityHeaders::crossOriginEmbedderPolicy, "credentialless"},
+        {"Cross-Origin-Opener-Policy", (BiFunction<SecurityHeaders, String, SecurityHeaders>) SecurityHeaders::crossOriginOpenerPolicy, "same-origin-allow-popups"},
+        {"Cross-Origin-Resource-Policy", (BiFunction<SecurityHeaders, String, SecurityHeaders>) SecurityHeaders::crossOriginResourcePolicy, "cross-origin"},
+        {"Permissions-Policy", (BiFunction<SecurityHeaders, String, SecurityHeaders>) SecurityHeaders::permissionsPolicy, "camera=(self)"},
+        {"Referrer-Policy", (BiFunction<SecurityHeaders, String, SecurityHeaders>) SecurityHeaders::referrerPolicy, "strict-origin-when-cross-origin"},
+        {"X-Content-Type-Options", (BiFunction<SecurityHeaders, String, SecurityHeaders>) SecurityHeaders::xContentTypeOptions, "nosniff, other"},
+        {"X-XSS-Protection", (BiFunction<SecurityHeaders, String, SecurityHeaders>) SecurityHeaders::xXSSProtection, "1; mode=block"}
+    };
+  }
+
+  private static void assertSecurityHeaders(HttpResponse<?> response, Map<String, String> expected) {
+    Map<String, String> actual = new TreeMap<>();
+    for (String name : LOCALHOST_DEFAULTS.keySet()) {
+      response.headers().firstValue(name).ifPresent(value -> actual.put(name, value));
+    }
+
+    assertEquals(actual, expected);
+  }
+
+  @Test
+  public void csp_keepsUpgradeInsecureRequestsForOtherHosts() throws Exception {
+    // Use case: For a request to any host other than localhost, such as one a proxy forwards for a public host name,
+    // the CSP keeps upgrade-insecure-requests.
+    try (var web = new Web()) {
+      web.install(SecurityHeaders.defaults());
+      web.get("/x", (_, res) -> res.setStatus(200));
+      web.start(PORT);
+
+      HttpRequest request = HttpRequest.newBuilder(URI.create(BASE_URL + "/x"))
+                                       .header("X-Forwarded-Host", "app.example.com")
+                                       .GET()
+                                       .build();
+      try (HttpClient client = HttpClient.newHttpClient()) {
+        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        assertHeader(response, "Content-Security-Policy", CSPTest.DEFAULT);
+      }
+    }
+  }
+
+  @Test(dataProvider = "headerSetters")
+  public void headerSetter_setsAndClearsHeader(String header, BiFunction<SecurityHeaders, String, SecurityHeaders> setter,
+                                               String value) throws Exception {
+    // Use case: Each header setter replaces only its header's default value, and a null value removes only that
+    // header.
+    try (var web = new Web()) {
+      web.prefix("/set", p -> {
+        p.install(setter.apply(SecurityHeaders.defaults(), value));
+        p.get("/x", (_, res) -> res.setStatus(200));
+      });
+      web.prefix("/cleared", p -> {
+        p.install(setter.apply(SecurityHeaders.defaults(), null));
+        p.get("/x", (_, res) -> res.setStatus(200));
+      });
+      web.start(PORT);
+
+      // The set value replaces the default and the other headers keep theirs.
+      Map<String, String> expected = new TreeMap<>(LOCALHOST_DEFAULTS);
+      expected.put(header, value);
+      assertSecurityHeaders(send("GET", "/set/x"), expected);
+
+      // A null value removes the header and the other headers keep theirs.
+      expected.remove(header);
+      assertSecurityHeaders(send("GET", "/cleared/x"), expected);
     }
   }
 }

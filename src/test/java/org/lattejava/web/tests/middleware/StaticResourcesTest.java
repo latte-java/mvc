@@ -296,6 +296,39 @@ public class StaticResourcesTest extends BaseWebTest {
     }
   }
 
+  @DataProvider
+  public static Object[][] cacheDurations() {
+    return new Object[][]{
+        {Duration.ZERO},
+        {Duration.ofMinutes(5)},
+        {Duration.ofDays(365)}
+    };
+  }
+
+  @Test(dataProvider = "cacheDurations")
+  public void cacheDuration_setsCacheHeaders(Duration cacheDuration) throws Exception {
+    // Use case: A cache duration shorter or longer than the default sets the max-age and the Expires date of both a
+    // full response and a not-modified response.
+    try (var web = new Web()) {
+      web.baseDir(PROJECT_DIR).install(new StaticResources("/assets", "assets", cacheDuration, null)).start(PORT);
+
+      // The full response carries the cache duration.
+      HttpResponse<String> first = send("GET", "/assets/app.css");
+      assertEquals(first.statusCode(), 200);
+      assertEquals(first.headers().firstValue("Cache-Control").orElse(null), "public, max-age=" + cacheDuration.toSeconds());
+      assertEquals(parseHTTPDate(first.headers().firstValue("Expires").orElseThrow()),
+          parseHTTPDate(first.headers().firstValue("Date").orElseThrow()).plus(cacheDuration));
+
+      // A revalidation that gets 304 carries it too.
+      String lastModified = first.headers().firstValue("Last-Modified").orElseThrow();
+      HttpResponse<String> second = sendWithHeader("GET", "/assets/app.css", "If-Modified-Since", lastModified);
+      assertEquals(second.statusCode(), 304);
+      assertEquals(second.headers().firstValue("Cache-Control").orElse(null), "public, max-age=" + cacheDuration.toSeconds());
+      assertEquals(parseHTTPDate(second.headers().firstValue("Expires").orElseThrow()),
+          parseHTTPDate(second.headers().firstValue("Date").orElseThrow()).plus(cacheDuration));
+    }
+  }
+
   // Helper: assert status 200 and all content/cache headers for a static resource response.
   // requestStart/requestEnd bracket the HTTP call and define the acceptable window for the Date header.
   private void assertStaticResourceHeaders(HttpResponse<String> response, Path file, String expectedContentType,

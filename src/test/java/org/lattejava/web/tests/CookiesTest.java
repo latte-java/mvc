@@ -579,4 +579,92 @@ public class CookiesTest extends BaseWebTest {
       assertEquals(echoResp.body(), "dark");
     }
   }
+
+  @DataProvider
+  public static Object[][] clearWithPrefixConflicts() {
+    return new Object[][]{
+        {(UnaryOperator<Cookies.ClearBuilder>) b -> b.domain("example.com"), "Cookie [__Host-session] has the [__Host-] prefix, which forbids a domain, but the domain is [example.com]"},
+        {(UnaryOperator<Cookies.ClearBuilder>) b -> b.path("/app"), "Cookie [__Host-session] has the [__Host-] prefix, which requires the path [/], but the path is [/app]"}
+    };
+  }
+
+  @DataProvider
+  public static Object[][] encryptedWriteOrders() {
+    return new Object[][]{
+        {"attributes before encrypted()", (Function<Cookies, Cookies.EncryptedWriteBuilder>) c -> withAttributes(c.write("session", "secret-value")).encrypted()},
+        {"attributes after encrypted()", (Function<Cookies, Cookies.EncryptedWriteBuilder>) c -> withAttributes(c.write("session", "secret-value").encrypted())}
+    };
+  }
+
+  /**
+   * Sets every attribute to a value other than its default.
+   */
+  private static <T extends Cookies.WriteBuilder<T>> T withAttributes(T builder) {
+    return builder.path("/app")
+                  .domain("example.com")
+                  .maxAge(Duration.ofMinutes(15))
+                  .httpOnly(false)
+                  .secure(true)
+                  .sameSite(Cookie.SameSite.None);
+  }
+
+  @Test
+  public void clearWithDomainAndPath() throws Exception {
+    // Use case: Clearing a cookie with a domain and path writes an empty, immediately expiring cookie with that domain
+    // and path, so it matches the cookie it replaces.
+    Cookies cookies = Cookies.newInstance();
+    try (var web = new Web()) {
+      web.get("/clear", (req, res) -> cookies.clear("prefs").domain("example.com").path("/app").from(req, res));
+      web.start(PORT);
+
+      Cookie cookie = getCookie(send("GET", "/clear"), "prefs");
+      assertNotNull(cookie);
+      assertEquals(cookie.value, "");
+      assertEquals(cookie.maxAge, Long.valueOf(0));
+      assertEquals(cookie.domain, "example.com");
+      assertEquals(cookie.path, "/app");
+      assertTrue(cookie.httpOnly);
+      assertFalse(cookie.secure);
+      assertEquals(cookie.sameSite, Cookie.SameSite.Strict);
+    }
+  }
+
+  @Test(dataProvider = "clearWithPrefixConflicts")
+  public void clearWithDomainOrPath_hostPrefixThrows(UnaryOperator<Cookies.ClearBuilder> attribute, String message) {
+    // Use case: Clearing a __Host- cookie with a domain or a path other than the root throws IllegalStateException
+    // rather than writing a clear the browser refuses.
+    Cookies.ClearBuilder clear = attribute.apply(Cookies.newInstance().clear("__Host-session"));
+    IllegalStateException e = expectThrows(IllegalStateException.class, () -> clear.from(new HTTPRequest(), new HTTPResponse()));
+    assertEquals(e.getMessage(), message);
+  }
+
+  @Test(dataProvider = "encryptedWriteOrders")
+  public void encryptedWithAttributes(String order, Function<Cookies, Cookies.EncryptedWriteBuilder> write)
+      throws Exception {
+    // Use case: An encrypted cookie carries every attribute set on its builder, whether set before or after
+    // encrypted(), and its value still decrypts to the plaintext.
+    Cookies cookies = Cookies.encryptionKeys(key(0x11));
+    try (var web = new Web()) {
+      web.get("/set", (req, res) -> write.apply(cookies).to(req, res));
+      web.get("/echo", (req, res) -> {
+        res.setStatus(200);
+        res.getWriter().write(cookies.read("session").encrypted().from(req));
+      });
+      web.start(PORT);
+
+      // The cookie carries the attributes.
+      Cookie cookie = getCookie(send("GET", "/set"), "session");
+      assertNotNull(cookie, order);
+      assertEquals(cookie.path, "/app", order);
+      assertEquals(cookie.domain, "example.com", order);
+      assertEquals(cookie.maxAge, Long.valueOf(15 * 60), order);
+      assertFalse(cookie.httpOnly, order);
+      assertTrue(cookie.secure, order);
+      assertEquals(cookie.sameSite, Cookie.SameSite.None, order);
+
+      // The value is ciphertext that decrypts to the plaintext.
+      assertNotEquals(cookie.value, "secret-value", order);
+      assertEquals(get("/echo", "session=" + cookie.value).body(), "secret-value", order);
+    }
+  }
 }

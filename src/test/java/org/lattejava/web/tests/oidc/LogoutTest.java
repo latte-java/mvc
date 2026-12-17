@@ -188,4 +188,40 @@ public class LogoutTest extends BaseOIDCTest {
       assertEquals(res.headers().firstValue("Location").orElse(null), "/");
     }
   }
+
+  @Test
+  public void logoutPath_post_writesMetaRefreshToIdP() throws Exception {
+    // Use case: A logout submitted as a form POST gets an HTML page that refreshes to the IdP's logout endpoint with
+    // the same parameters as the redirect, because a strict CSP can block a redirect that follows a form post.
+    try (var web = new Web()) {
+      web.install(sessionEndpoints);
+      web.start(PORT);
+
+      HttpResponse<String> res;
+      try (HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build()) {
+        res = client.send(HttpRequest.newBuilder(URI.create(BASE_URL + "/logout"))
+                                     .header("Cookie", "id_token=opaque-id-token")
+                                     .POST(HttpRequest.BodyPublishers.noBody())
+                                     .build(), HttpResponse.BodyHandlers.ofString());
+      }
+
+      assertEquals(res.statusCode(), 200);
+      assertEquals(res.headers().firstValue("Content-Type").orElse(null), "text/html; charset=utf-8");
+      assertTrue(res.headers().firstValue("Location").isEmpty(), "A POST logout should not redirect");
+      String url = FA_BASE_URL + "/oauth2/logout/" + STANDARD_TENANT_ID
+          + "?post_logout_redirect_uri=" + URLEncoder.encode(BASE_URL + "/oidc/logout-return", StandardCharsets.UTF_8)
+          + "&client_id=" + STANDARD_APP_ID
+          + "&id_token_hint=opaque-id-token";
+      assertEquals(res.body(), """
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+            <meta charset="UTF-8">
+            <meta http-equiv="refresh" content="0; url={{url}}">
+            <title>Redirecting…</title>
+          </head>
+          </html>
+          """.replace("{{url}}", url));
+    }
+  }
 }

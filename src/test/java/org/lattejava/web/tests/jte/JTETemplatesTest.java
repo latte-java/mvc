@@ -133,6 +133,31 @@ public class JTETemplatesTest extends BaseWebTest {
     }
   }
 
+  @DataProvider
+  public static Object[][] derivedTemplates() {
+    return new Object[][]{
+        {"/derived", "Derived page"},
+        {"/docs/", "Docs index"},
+        {"/docs/guide", "Docs guide"}
+    };
+  }
+
+  @Test(dataProvider = "derivedTemplates")
+  public void derivedTemplate(String path, String body) throws Exception {
+    // Use case: With no template name, html() renders the template named after the request path, the index template
+    // of the directory for a path ending in a slash, and sends it as UTF-8 HTML.
+    try (var web = new Web()) {
+      var templates = new JTETemplates(Path.of("src/test/jte"));
+      web.get(path, templates::html);
+      web.start(PORT);
+
+      HttpResponse<String> response = send("GET", path);
+      assertEquals(response.statusCode(), 200);
+      assertEquals(response.headers().firstValue("Content-Type").orElse(null), "text/html; charset=utf-8");
+      assertEquals(response.body(), body);
+    }
+  }
+
   public record Model(String name) {
   }
 }

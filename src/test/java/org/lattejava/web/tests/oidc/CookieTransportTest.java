@@ -88,4 +88,24 @@ public class CookieTransportTest extends BaseWebTest {
       assertEquals(res.body(), "AT,RT,IT");
     }
   }
+
+  @Test
+  public void writeSetsSameSitePerToken() throws Exception {
+    // Use case: The default browser token writer sends the id and access token cookies on top-level navigations from
+    // other sites and keeps the refresh token cookie to same-site requests.
+    var writer = BrowserSettings.builder().build().tokenWriter();
+
+    try (var web = new Web()) {
+      web.get("/write", (req, res) -> {
+        writer.write(req, res, new Tokens("AT", "RT", "IT", 900L));
+        res.setStatus(200);
+      });
+      web.start(PORT);
+
+      HttpResponse<String> res = get("/write", null);
+      assertEquals(getCookie(res, "access_token").getSameSite(), Cookie.SameSite.Lax);
+      assertEquals(getCookie(res, "id_token").getSameSite(), Cookie.SameSite.Lax);
+      assertEquals(getCookie(res, "refresh_token").getSameSite(), Cookie.SameSite.Strict);
+    }
+  }
 }

@@ -4,6 +4,7 @@
  */
 module org.lattejava.web.tests {
   requires io.avaje.inject;
+  requires java.logging;
   requires java.net.http;
   requires org.lattejava.http;
   requires org.lattejava.jwt;

@@ -313,4 +313,57 @@ public class ConfigurationTest {
       System.clearProperty(key);
     }
   }
+
+  @DataProvider
+  public static Object[][] unparseableValues() {
+    return new Object[][]{
+        {"getInteger", (BiFunction<Configuration, String, Object>) Configuration::getInteger, "abc", "For input string: \"abc\""},
+        {"getInteger with a default", (BiFunction<Configuration, String, Object>) (c, k) -> c.getInteger(k, 1), "4.5", "For input string: \"4.5\""},
+        {"getInteger past the int range", (BiFunction<Configuration, String, Object>) Configuration::getInteger, "2147483648", "For input string: \"2147483648\""},
+        {"getInteger with surrounding whitespace", (BiFunction<Configuration, String, Object>) Configuration::getInteger, " 42 ", "For input string: \" 42 \""},
+        {"getBigInteger", (BiFunction<Configuration, String, Object>) Configuration::getBigInteger, "12a", "For input string: \"12a\""},
+        {"getBigInteger with a default", (BiFunction<Configuration, String, Object>) (c, k) -> c.getBigInteger(k, BigInteger.ONE), "", "Zero length BigInteger"},
+        {"getBigDecimal", (BiFunction<Configuration, String, Object>) Configuration::getBigDecimal, "1.2.3", "Character array contains more than one decimal point."},
+        {"getBigDecimal with a default", (BiFunction<Configuration, String, Object>) (c, k) -> c.getBigDecimal(k, BigDecimal.ONE), "abc", "Character a is neither a decimal digit number, decimal point, nor \"e\" notation exponential mark."}
+    };
+  }
+
+  @Test
+  public void getReadsFromEnvVarNormalizedNameWithPunctuation() {
+    // Use case: A lower-case key with dots and dashes resolves to the environment variable named by upper-casing it and
+    // replacing each of those characters with an underscore.
+    // Pick the environment variable with the most underscores, so both separators are exercised when it has two.
+    String envName = System.getenv()
+                           .keySet()
+                           .stream()
+                           .filter(name -> name.matches("[A-Z0-9]+(_[A-Z0-9]+)+"))
+                           .max(Comparator.comparingLong(name -> name.chars().filter(c -> c == '_').count()))
+                           .orElseThrow(() -> new AssertionError("Test assumes an env var with an underscore in its name"));
+    StringBuilder key = new StringBuilder();
+    int separators = 0;
+    for (char c : envName.toCharArray()) {
+      key.append(c == '_' ? (separators++ % 2 == 0 ? '.' : '-') : Character.toLowerCase(c));
+    }
+
+    assertNull(System.getenv(key.toString()), "Test assumes [" + key + "] is not an env var");
+    assertNull(System.getProperty(key.toString()), "Test assumes [" + key + "] is not a system property");
+    var config = new Configuration();
+    assertEquals(config.get(key.toString()), System.getenv(envName), "Key [" + key + "]");
+  }
+
+  @Test(dataProvider = "unparseableValues")
+  public void typedGetterRejectsUnparseableValue(String getter, BiFunction<Configuration, String, Object> get,
+                                                 String value, String message) {
+    // Use case: A typed getter throws NumberFormatException for a defined value it can't parse, even when it has a
+    // default, and doesn't trim whitespace from the value.
+    String key = "config-test.unparseable";
+    System.setProperty(key, value);
+    try {
+      var config = new Configuration();
+      NumberFormatException e = expectThrows(NumberFormatException.class, () -> get.apply(config, key));
+      assertEquals(e.getMessage(), message, getter);
+    } finally {
+      System.clearProperty(key);
+    }
+  }
 }
