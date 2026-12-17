@@ -515,15 +515,23 @@ public class Web implements AutoCloseable, Configurable<Web> {
   }
 
   /**
-   * Starts the HTTP server on the given port using a default listener configuration (non-TLS, all interfaces).
+   * Starts the HTTP server on the given port using a default listener configuration (non-TLS, all interfaces). If the
+   * start fails, the listener is removed again, so a retry does not leave a duplicate listener behind.
    *
    * @param port The port to listen on.
    * @return This Web instance for chaining.
-   * @throws IllegalStateException if called on a prefix child Web, or if the server has already been started.
+   * @throws IllegalStateException if called on a prefix child Web, if the server has already been started, or if the
+   *                               server fails to start (for example, the port is in use).
    */
   public Web start(int port) {
-    server.withListener(new HTTPListenerConfiguration(port));
-    return start();
+    var listener = new HTTPListenerConfiguration(port);
+    server.withListener(listener);
+    try {
+      return start();
+    } catch (RuntimeException e) {
+      server.configuration().getListeners().removeIf(l -> l == listener);
+      throw e;
+    }
   }
 
   private void closeServer() {

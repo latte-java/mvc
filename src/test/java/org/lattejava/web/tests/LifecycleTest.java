@@ -5,6 +5,7 @@
 package org.lattejava.web.tests;
 
 import module java.base;
+import module java.net.http;
 import module org.lattejava.http;
 import module org.lattejava.web;
 import module org.testng;
@@ -103,14 +104,11 @@ public class LifecycleTest extends BaseWebTest {
 
   @Test
   public void start_calledTwice_throws() {
-    // Use case: Starting a Web that's already running throws IllegalStateException.
+    // Use case: Starting a Web that's already running throws IllegalStateException and leaves its single listener in
+    // place.
     try (var web = new Web().start(PORT)) {
-      try {
-        web.start(PORT);
-        fail("Expected IllegalStateException");
-      } catch (IllegalStateException expected) {
-        // expected
-      }
+      assertThrows(IllegalStateException.class, () -> web.start(PORT));
+      assertEquals(web.configuration().getListeners().size(), 1);
     }
   }
 
@@ -123,9 +121,9 @@ public class LifecycleTest extends BaseWebTest {
   }
 
   @Test
-  public void start_portInUse_throwsAndLeavesWebRegisterable() {
+  public void start_portInUse_throwsAndLeavesWebRegisterable() throws Exception {
     // Use case: When the port is in use, start() throws IllegalStateException and leaves the Web unstarted, so routes
-    // can still be registered.
+    // can still be registered and a retry on a free port serves them from a single listener.
     try (var blocker = new Web()) {
       // Occupy the port with another server.
       blocker.get("/b", (_, res) -> res.setStatus(200));
@@ -133,15 +131,19 @@ public class LifecycleTest extends BaseWebTest {
 
       try (var web = new Web().get("/a", (_, res) -> res.setStatus(200))) {
         // Starting on the occupied port fails.
-        try {
-          web.start(PORT);
-          fail("Expected IllegalStateException — port should be in use");
-        } catch (IllegalStateException expected) {
-          // expected
-        }
+        assertThrows(IllegalStateException.class, () -> web.start(PORT));
 
-        // started is still false: route registration continues to work
-        web.get("/c", (_, res) -> res.setStatus(200));
+        // The Web is still unstarted, so route registration continues to work.
+        web.get("/c", (_, res) -> res.setStatus(201));
+
+        // Retry on a free port.
+        int freePort = freePort();
+        web.start(freePort);
+        assertEquals(web.configuration().getListeners().size(), 1);
+
+        // Both routes are served on the new port.
+        assertEquals(sendTo(freePort, "/a").statusCode(), 200);
+        assertEquals(sendTo(freePort, "/c").statusCode(), 201);
       }
     }
   }
@@ -190,6 +192,19 @@ public class LifecycleTest extends BaseWebTest {
         assertThrows(IllegalStateException.class, r::start);
         assertThrows(IllegalStateException.class, () -> r.start(8080));
       });
+    }
+  }
+
+  private static int freePort() throws IOException {
+    try (var socket = new ServerSocket(0)) {
+      return socket.getLocalPort();
+    }
+  }
+
+  private static HttpResponse<String> sendTo(int port, String path) throws Exception {
+    try (var client = HttpClient.newHttpClient()) {
+      return client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).GET().build(),
+          HttpResponse.BodyHandlers.ofString());
     }
   }
 }
